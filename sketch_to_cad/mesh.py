@@ -24,6 +24,25 @@ def read_triangles(path: Path):
     return triangles
 
 
+def remove_collapsed_triangles(path: Path) -> int:
+    """Drop triangles with two bit-identical vertices (zero-area mesher artefacts at
+    revolve poles). Near-zero slivers are kept so the strict checks still see them."""
+    data = path.read_bytes()
+    if len(data) < 84:
+        return 0
+    count = struct.unpack_from("<I", data, 80)[0]
+    kept = []
+    for offset in range(84, min(len(data), 84 + count * 50), 50):
+        record = data[offset:offset + 50]
+        vertices = {record[12:24], record[24:36], record[36:48]}
+        if len(vertices) == 3:
+            kept.append(record)
+    removed = count - len(kept)
+    if removed:
+        path.write_bytes(data[:80] + struct.pack("<I", len(kept)) + b"".join(kept))
+    return removed
+
+
 def validate_stl(path: Path, spec: ModelSpec, cad_reference: dict | None = None) -> dict:
     triangles = read_triangles(path)
     edges = Counter()
@@ -46,9 +65,10 @@ def validate_stl(path: Path, spec: ModelSpec, cad_reference: dict | None = None)
         [min(p[i] for t in triangles for p in t), max(p[i] for t in triangles for p in t)]
         for i in range(3)
     ]
-    expected = [(-spec.width_mm/2, spec.width_mm/2), (-spec.height_mm/2, spec.height_mm/2), (0, spec.depth_mm)]
     if cad_reference is not None:
         expected = cad_reference["bounds_mm"]
+    else:
+        expected = [(-spec.width_mm/2, spec.width_mm/2), (-spec.height_mm/2, spec.height_mm/2), (0, spec.depth_mm)]
     tolerance = 0.03 if cad_reference is not None else 1e-4
     if any(not math.isclose(v, target, abs_tol=tolerance) for pair, targets in zip(bounds, expected) for v, target in zip(pair, targets)):
         raise ValueError("STL bounds do not match the requested model.")

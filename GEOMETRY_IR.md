@@ -105,3 +105,54 @@ Version 4 is a separate experimental `cad_script` base with explicit `plan`, `co
 
 See [LOFTED_BODY.md](LOFTED_BODY.md) and `examples/lofts/mouse_body_v3.json`. New discriminated operation `lofted_body` has a `half_ellipse_flat_base` profile, `smooth` or `ruled` interpolation and 2–16 uniquely identified sections (`section_id`, `y_mm`, `width_mm`, `height_mm`). Sections are X-symmetric on Z=0 and ordered along Y. Overall `width_mm`/`height_mm`/`depth_mm` mean X/Y/Z, while section `height_mm` means Z. No feature cuts or hollowing are accepted in v3. V1/v2 behavior is preserved.
 
+# Version 5: sketched profiles, extruded or revolved
+
+Version 5 builds the base body from a drawn 2D outline instead of a fixed rounded rectangle. This covers plates with irregular outlines, L-brackets, notches, slots and cut-outs (extrusion), and turned parts such as shafts, knobs, washers and rings (revolution). Versions 1–4 are unchanged.
+
+## Format
+
+```json
+{
+  "schema_version": "5", "units": "mm", "coordinate_system": "absolute_xyz",
+  "body": {
+    "operation": "extrude", "plane": "XY", "depth_mm": 6.0,
+    "profile": {
+      "outer": {"kind": "path", "start": [0, 0], "segments": [
+        {"type": "line", "to": [60, 0]}, {"type": "line", "to": [60, 10]},
+        {"type": "line", "to": [15, 10]},
+        {"type": "arc", "to": [10, 15], "radius_mm": 5, "direction": "cw", "large_arc": false},
+        {"type": "line", "to": [10, 40]}, {"type": "line", "to": [0, 40]}, {"type": "line", "to": [0, 0]}]},
+      "inner": []
+    }
+  },
+  "features": []
+}
+```
+
+- **Loops.** `path` (a start point and up to 256 `line`/`arc` segments; the last segment must end exactly on the start point), `circle` (centre, diameter) or `rectangle` (centre, width, height, `corner_radius_mm`; 0 gives sharp corners, half the shorter side gives a slot/stadium).
+- **Arcs** are written like SVG arcs: end point, radius, `direction` (`ccw`/`cw`) and `large_arc`. The centre is derived, so a radius can never disagree with its endpoints; `validation.json` lists every derived centre and sweep so it can be reviewed against the drawing.
+- **Extrude.** The profile lies in XY at Z=0 and extrudes straight up to Z=`depth_mm`. Coordinates are absolute (the origin is wherever the drawing puts it). `inner` holds up to 64 cut-out loops that go right through the part. The existing `features` (through holes, flat-bottom blind holes, rectangular recesses, all from the top face Z=depth) may follow, with the same ordering, ID and history rules as version 2.
+- **Revolve.** Profile points are `[radius X, Z]` in the XZ half-plane and are revolved a full 360° about the Z axis. Model a bore by starting the outline at the bore radius. The profile may lie on the axis only along a straight segment at X=0. Inner loops, partial angles and top-face features are not supported for revolves.
+
+## Validation
+
+Before any CAD runs, the schema checks (in plain Python, independent of the CAD kernel):
+
+- strict fields and types, coordinates within ±500 mm, segment and loop limits;
+- every loop is closed, has segments of at least 0.01 mm, and does not fold back, cross or touch itself; non-adjacent edges of a loop stay at least 0.1 mm apart (so chamfers/fillets shorter than about 0.1 mm are rejected);
+- inner loops lie inside the outer loop with at least 0.1 mm clearance, are not nested and keep 0.1 mm from each other;
+- features lie fully in material, at least 0.1 mm from every outline edge, cut-out and other feature; blind cuts leave at least 0.1 mm below their floor;
+- revolve profiles stay at X ≥ 0 and do not touch the axis at a single point.
+
+The expected bounds, net area, extrusion volume (area × depth) and revolution volume (Pappus: 2π × ∫x dA) are computed exactly from the lines and arcs. After building, the engine requires one valid solid whose bounds match within 1e-6 mm and whose volume matches within a relative 1e-8. It also checks the actual profile edges:
+
+- extrusions: one bottom face with exactly the profile's net area (less through holes); sample points on every specified segment must lie on that face's edges within 1e-6 mm; the top face area must equal the profile minus feature openings; every feature is checked as in version 2;
+- revolves: the solid is cut by the Y=0 half-plane; the cross-section must be one face with the profile's area, and sample points on every segment must lie on its edges.
+
+Tests include same-volume, same-size impostors (a notch moved along an edge, a groove moved along a shaft) that these checks must reject. The STEP re-import repeats all checks. For STL, triangles with two bit-identical vertices (a known mesher artefact at a revolve pole, which has zero area) are removed and counted in `stl_collapsed_triangles_removed`; the cleaned file then has to pass the strict closed-mesh, bounds and volume checks.
+
+## Examples and limits
+
+`examples/profiles/` contains an L-bracket, a motor-mount plate (notch, slots, bore, holes, blind hole, recess), a grooved stepped shaft and a domed knob with a blind bore. Reference exports and view sheets are in `outputs/profile_examples/`. They are engineering references written by hand, not AI interpretations.
+
+Not supported yet: splines, ellipses, profiles on other planes, partial revolves, edge fillets/chamfers on the 3D body, shells, bosses/added material, side-face features, patterns, counterbores/countersinks, and features on revolved parts. Gemini's interpretation grammar still produces version 2 only; teaching it version 5 is the next step, and it needs paid-request approval for live checks.

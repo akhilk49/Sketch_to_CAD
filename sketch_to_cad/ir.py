@@ -210,8 +210,9 @@ class FeatureModel(BlankDimensions):
 
 from .loft_ir import LoftedBody
 from .script_ir import ScriptModel
+from .profile_ir import ProfileModel
 
-ModelSpec = RoundedBlank | FeatureModel | LoftedBody | ScriptModel
+ModelSpec = RoundedBlank | FeatureModel | LoftedBody | ScriptModel | ProfileModel
 SPEC_ADAPTER = TypeAdapter(Annotated[ModelSpec, Field(discriminator="schema_version")])
 
 
@@ -223,7 +224,7 @@ def ordered_features(spec: ModelSpec) -> tuple[Feature, ...]:
     """Normalize old inputs to the same ordered operations as version 2."""
     if isinstance(spec, (LoftedBody, ScriptModel)):
         return ()
-    if isinstance(spec, FeatureModel):
+    if isinstance(spec, (FeatureModel, ProfileModel)):
         return spec.features
     features = []
     if recess := spec.display_recess:

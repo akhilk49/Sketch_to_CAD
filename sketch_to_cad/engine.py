@@ -12,6 +12,7 @@ from .ir import (BlindHole, BlankDimensions, Feature, FeatureModel, ModelSpec,
 from .mesh import validate_stl
 from .loft_ir import LoftedBody
 from .loft import build_loft, validate_loft
+from .profile_ir import ProfileModel
 
 
 def apply_feature(shape: cq.Shape, spec: ModelSpec, feature: Feature) -> cq.Shape:
@@ -30,6 +31,9 @@ def build_with_history(spec: ModelSpec) -> tuple[cq.Shape, list[dict]]:
     from .script_ir import ScriptModel
     if isinstance(spec, ScriptModel):
         raise ValueError("CAD scripts must use export_bundle for isolated worker execution.")
+    if isinstance(spec, ProfileModel):
+        from .profile_engine import build_profile_with_history
+        return build_profile_with_history(spec)
     if isinstance(spec, LoftedBody):
         shape = build_loft(spec)
         result = validate_loft(shape, spec)
@@ -171,6 +175,9 @@ def validate_shape(shape: cq.Shape, spec: ModelSpec) -> dict:
         return validate_script_shape(shape, spec)
     if isinstance(spec, LoftedBody):
         return validate_loft(shape, spec)
+    if isinstance(spec, ProfileModel):
+        from .profile_engine import validate_profile_shape
+        return validate_profile_shape(shape, spec)
     if not shape.isValid() or len(shape.Solids()) != 1:
         raise ValueError("Expected exactly one valid CAD solid.")
     box = shape.BoundingBox()
@@ -217,16 +224,21 @@ def export_bundle(spec: ModelSpec, output: Path) -> dict:
         cq.exporters.export(shape, str(step_path), exportType="STEP", unit="MM")
         if not shape.exportStl(str(stl_path), tolerance=0.01, angularTolerance=0.1, relative=False):
             raise ValueError("CAD engine failed to export STL.")
+        collapsed = 0
+        if isinstance(spec, ProfileModel):
+            from .mesh import remove_collapsed_triangles
+            collapsed = remove_collapsed_triangles(stl_path)
         round_trip = validate_shape(cq.importers.importStep(str(step_path)).val(), spec)
         if not math.isclose(original["volume_mm3"], round_trip["volume_mm3"], rel_tol=1e-8, abs_tol=1e-5):
             raise ValueError("STEP round-trip volume differs from original CAD.")
-        mesh = (validate_stl(stl_path, spec, cad_reference=original) if isinstance(spec, LoftedBody)
+        mesh = (validate_stl(stl_path, spec, cad_reference=original) if isinstance(spec, (LoftedBody, ProfileModel))
                 else validate_stl(stl_path, spec))
         report = {
             "status": "passed", "cadquery_version": cq.__version__,
             "specification": spec.model_dump(exclude_none=True), "analytic_volume_mm3": spec.expected_volume_mm3,
             "cad": original, "step_round_trip": round_trip, "stl": mesh,
             "operation_history": history,
+            **({"stl_collapsed_triangles_removed": collapsed} if isinstance(spec, ProfileModel) else {}),
             "stl_coordinate_units": "mm (STL does not store unit metadata)",
             "stl_linear_deflection_mm": 0.01, "stl_angular_deflection_radians": 0.1,
             "desktop_checks": {"solidworks": "pending", "blender": "pending"},

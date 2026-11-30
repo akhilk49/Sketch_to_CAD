@@ -150,7 +150,7 @@ The Gemini key is already configured in ignored local `.env`. **Do not print/rea
 
 Prior Google issues: status 400 schema complexity was fixed by removing nested remote `features.maxItems`; keep the 32-feature constraint locally. Do not reintroduce that remote bound. A later 504 was a provider deadline, not permission for hidden retries. Safe redacted API error reporting already exists.
 
-Git inspection at handover: project files are untracked; do not imply a committed checkpoint or push/publication. Preserve existing files and outputs.
+Git: a first local commit (`a337858`, 30 November 2026) records the project; outputs/, .venv, node_modules and .env are ignored. No remote exists and nothing has been pushed or published. Preserve existing files and outputs.
 
 ## 10. Files to consult
 

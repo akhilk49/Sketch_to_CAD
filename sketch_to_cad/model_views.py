@@ -8,6 +8,36 @@ from PIL import Image, ImageDraw, ImageFont
 from .mesh import read_triangles
 
 
+def _shade_isometric(image,xy,depth,shade,box):
+    """Per-pixel depth buffer, so large faces never paint over nearer geometry."""
+    x0,y0,x1,y1=box
+    w,h=x1-x0,y1-y0
+    zbuf=np.full((h,w),-np.inf)
+    colour=np.zeros((h,w))
+    local=xy-np.array([x0,y0])
+    for tri,z,s in zip(local,depth,shade):
+        lo=np.floor(tri.min(axis=0)).astype(int);hi=np.ceil(tri.max(axis=0)).astype(int)
+        lo=np.maximum(lo,0);hi=np.minimum(hi,[w-1,h-1])
+        if lo[0]>hi[0] or lo[1]>hi[1]:continue
+        gx,gy=np.meshgrid(np.arange(lo[0],hi[0]+1)+.5,np.arange(lo[1],hi[1]+1)+.5)
+        (ax,ay),(bx,by),(cx,cy)=tri
+        area=(bx-ax)*(cy-ay)-(by-ay)*(cx-ax)
+        if abs(area)<1e-12:continue
+        w0=((bx-gx)*(cy-gy)-(by-gy)*(cx-gx))/area
+        w1=((cx-gx)*(ay-gy)-(cy-gy)*(ax-gx))/area
+        w2=1-w0-w1
+        inside=(w0>=-1e-9)&(w1>=-1e-9)&(w2>=-1e-9)
+        zz=w0*z[0]+w1*z[1]+w2*z[2]
+        region=zbuf[lo[1]:hi[1]+1,lo[0]:hi[0]+1]
+        nearer=inside&(zz>region)
+        region[nearer]=zz[nearer]
+        colour[lo[1]:hi[1]+1,lo[0]:hi[0]+1][nearer]=s
+    covered=np.isfinite(zbuf)
+    rgb=np.full((h,w,3),255,dtype=np.uint8)
+    rgb[covered]=(colour[covered][:,None]*np.array([150,125,215])).astype(np.uint8)
+    image.paste(Image.fromarray(rgb),(x0,y0))
+
+
 def render_stl_views(path, output, label='CURRENT GENERATED CAD — compare with source drawing'):
     triangles=np.asarray(read_triangles(path))
     image=Image.new('RGB',(1500,1100),'#f7f8fb')
@@ -37,13 +67,14 @@ def render_stl_views(path, output, label='CURRENT GENERATED CAD — compare with
         scale=min(640/(bounds[1,0]-bounds[0,0]),365/(bounds[1,1]-bounds[0,1]))
         center=bounds.mean(axis=0)
         xy=(points[:,:,:2]-center)*np.array([scale,-scale])+np.array([left+355,top+250])
-        order=np.argsort(points[:,:,2].mean(axis=1))
-        normals=np.cross(triangles[:,1]-triangles[:,0],triangles[:,2]-triangles[:,0])
-        normals/=np.maximum(np.linalg.norm(normals,axis=1)[:,None],1e-12)
-        shade=np.clip(.55+.45*(normals@np.array([.3,.3,.9])),.2,1)
-        for j in order:
-            color=tuple(int(c*shade[j]) for c in (150,125,215)) if i==3 else '#ac9ad7'
-            draw.polygon([tuple(p) for p in xy[j]],fill=color)
+        if i==3:
+            normals=np.cross(triangles[:,1]-triangles[:,0],triangles[:,2]-triangles[:,0])
+            normals/=np.maximum(np.linalg.norm(normals,axis=1)[:,None],1e-12)
+            shade=np.clip(.55+.45*(normals@np.array([.3,.3,.9])),.2,1)
+            _shade_isometric(image,xy,points[:,:,2],shade,(left+12,top+50,left+698,top+453))
+        else:
+            for tri in xy:
+                draw.polygon([tuple(p) for p in tri],fill='#ac9ad7')
         dims=bounds[1]-bounds[0]
         if i<3:draw.text((left+20,top+430),f'Projected envelope: {dims[0]:.2f} × {dims[1]:.2f} mm',fill='#4c5668',font=small)
     output.parent.mkdir(parents=True,exist_ok=True)

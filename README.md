@@ -119,6 +119,16 @@ Version 2 also accepts `operation: "blind_hole"` with required `diameter_mm`, `d
 
 This engineering demo mixes two blind holes with two through-holes and two recesses; it does not change the accepted product model. Its exports passed validation and are already in the output folder (choose a new folder to rerun). See [GEOMETRY_IR.md](GEOMETRY_IR.md) for the full example and limits. The founder checked the demo and confirmed its hole diameters, depths and flat bottoms are as specified; detailed per-application results were not supplied.
 
+## Sketched profiles: brackets, plates, shafts and knobs (version 5)
+
+Version 5 builds the base body from a drawn 2D outline of lines and arcs, either extruded (plates, brackets) or revolved around the Z axis (shafts, knobs). Build one of the examples:
+
+```powershell
+.\.venv\Scripts\python.exe -m sketch_to_cad --input examples\profiles\l_bracket_v5.json --output outputs\my_bracket
+```
+
+Expected output starts with `PASS: one valid solid, STEP round-trip and STL mesh checks.` and reports 60 × 40 × 6 mm. Pick a new output folder each time; existing folders are never overwritten. The other examples are `motor_mount_plate_v5.json`, `stepped_shaft_v5.json` and `domed_knob_v5.json`. See GEOMETRY_IR.md for the format and limits.
+
 ## Mock drawing interpretation with review
 
 See [MOCK_WORKFLOW.md](MOCK_WORKFLOW.md) for the full beginner walkthrough. This uses predetermined mock geometry, not pixel analysis or an AI call. On 27 November 2026 the founder confirmed the enclosure session, generated its exports in `outputs/mock_review/confirmed_enclosure` and verified that the model matches the reviewed interpretation. The founder also reported completing the missing-depth scenario; its local correction is valid at revision 3, but confirmation/export records are absent. See PROGRESS.md for that discrepancy.

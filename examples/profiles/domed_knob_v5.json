@@ -1,0 +1,68 @@
+{
+  "schema_version": "5",
+  "units": "mm",
+  "coordinate_system": "absolute_xyz",
+  "body": {
+    "operation": "revolve",
+    "axis": "Z",
+    "angle_deg": 360,
+    "profile": {
+      "outer": {
+        "kind": "path",
+        "start": [
+          3.0,
+          0.0
+        ],
+        "segments": [
+          {
+            "type": "line",
+            "to": [
+              20.0,
+              0.0
+            ]
+          },
+          {
+            "type": "line",
+            "to": [
+              20.0,
+              8.0
+            ]
+          },
+          {
+            "type": "arc",
+            "to": [
+              0.0,
+              20.0
+            ],
+            "radius_mm": 22.666666666666668,
+            "direction": "ccw",
+            "large_arc": false
+          },
+          {
+            "type": "line",
+            "to": [
+              0.0,
+              8.0
+            ]
+          },
+          {
+            "type": "line",
+            "to": [
+              3.0,
+              8.0
+            ]
+          },
+          {
+            "type": "line",
+            "to": [
+              3.0,
+              0.0
+            ]
+          }
+        ]
+      },
+      "inner": []
+    }
+  },
+  "features": []
+}
