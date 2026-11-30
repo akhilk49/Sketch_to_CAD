@@ -1,0 +1,202 @@
+"""Loopback-only showcase UI, Gemini interpretation and guarded local CAD exports."""
+from pathlib import Path
+import re
+import secrets
+from typing import Literal
+import uuid
+
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from .gemini_provider import DEFAULT_MODEL, GeminiProvider, ROOT, settings
+from .interpretation import MockProvider
+from .loft_proposal import MouseLoftProposal
+from .gemini_script_provider import GeminiScriptProvider
+from .review_workflow import confirm_session, create_session, generate_session, review_session, revise_session
+
+
+class Correction(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    geometry_ir: dict
+    answers: dict[str, str] = {}
+
+
+class Confirmation(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    revision: int
+    digest: str
+    accepted_assumptions: list[str]
+    confirmed: Literal[True]
+
+
+class RepairRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid",strict=True)
+    revision: int
+    digest: str = Field(pattern=r'^[0-9a-f]{64}$')
+    feedback: str = Field(min_length=1,max_length=2000)
+    allow_api: Literal[True]
+
+
+def create_app(storage: Path | None = None) -> FastAPI:
+    app = FastAPI(title="Sketch-to-CAD showcase", docs_url=None, redoc_url=None)
+    storage = (storage or ROOT / "outputs/showcase").resolve()
+    app.state.csrf = secrets.token_urlsafe(32)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+
+    @app.middleware("http")
+    async def local_request_guard(request: Request, call_next):
+        if request.method == "POST":
+            if request.headers.get("x-showcase-token") != app.state.csrf:
+                return JSONResponse({"detail": "Refresh the local showcase before making changes."}, status_code=403)
+            try:
+                size = int(request.headers.get("content-length", "0"))
+            except ValueError:
+                size = 12_000_001
+            if size > 12_000_000 or size < 0:
+                return JSONResponse({"detail": "Request too large."}, status_code=413)
+        result = await call_next(request)
+        result.headers["X-Content-Type-Options"] = "nosniff"
+        result.headers["Referrer-Policy"] = "no-referrer"
+        return result
+
+    @app.exception_handler(ValueError)
+    async def value_error(request, error):
+        return JSONResponse({"detail": str(error)}, status_code=400)
+
+    def session_path(session_id: str) -> Path:
+        if not re.fullmatch(r"[a-f0-9]{32}", session_id):
+            raise HTTPException(404, "Session not found.")
+        path = storage / session_id / "review.sqlite"
+        if not path.is_file():
+            raise HTTPException(404, "Session not found.")
+        return path
+
+    def export_path(session_id: str, run: str) -> Path:
+        parent = session_path(session_id).parent
+        if not re.fullmatch(r"[a-f0-9]{32}", run) or not (parent / run).is_dir():
+            raise HTTPException(404, "Export not found.")
+        return parent / run
+
+    @app.get("/")
+    def index():
+        return FileResponse(ROOT / "showcase-ui/index.html")
+
+    @app.get("/api/config")
+    def config():
+        current = settings()
+        return {"key_configured": bool(current.get("GEMINI_API_KEY")),
+                "model": current.get("GEMINI_MODEL", DEFAULT_MODEL), "token": app.state.csrf}
+
+    @app.get("/api/sample")
+    def sample():
+        return FileResponse(ROOT / "examples/drawings/mock_enclosure.png")
+
+    @app.post("/api/interpret")
+    def interpret(file: UploadFile | None = File(default=None), mode: str = Form("gemini"),
+                  use_sample: bool = Form(False), allow_api: bool = Form(False)):
+        if mode not in {"gemini", "gemini_script", "mock", "missing_depth"}:
+            raise ValueError("Choose Gemini or an explicitly labeled mock mode.")
+        provider = (GeminiScriptProvider(allow_api=allow_api) if mode == "gemini_script" else
+                    GeminiProvider(allow_api=allow_api) if mode == "gemini" else
+                    MockProvider("missing_depth" if mode == "missing_depth" else "enclosure"))
+        if file is not None:
+            suffix = Path(file.filename or "").suffix.lower()
+            if suffix not in {".png", ".jpg", ".jpeg"}:
+                raise ValueError("Upload a PNG/JPG drawing.")
+            content = file.file.read(10*1024*1024 + 1)
+        elif use_sample:
+            suffix = ".png"
+            content = (ROOT / "examples/drawings/mock_enclosure.png").read_bytes()
+        else:
+            raise ValueError("Select a drawing or use the sample drawing first.")
+        if not content or len(content) > 10*1024*1024:
+            raise ValueError("Drawing must be nonempty and at most 10 MiB.")
+        session_id = uuid.uuid4().hex
+        folder = storage / session_id
+        folder.mkdir(parents=True)
+        drawing = folder / ("drawing" + suffix)
+        drawing.write_bytes(content)
+        review = create_session(folder / "review.sqlite", drawing, provider)
+        return {"session_id": session_id, "review": review}
+
+    @app.get("/api/mouse-concept")
+    def mouse_concept():
+        return FileResponse(ROOT / "examples/drawings/computer_mouse_concept.png")
+
+    @app.post("/api/mouse-loft-proposal")
+    def mouse_loft_proposal():
+        session_id = uuid.uuid4().hex
+        folder = storage / session_id
+        folder.mkdir(parents=True)
+        drawing = folder / "drawing.png"
+        drawing.write_bytes((ROOT / "examples/drawings/computer_mouse_concept.png").read_bytes())
+        review = create_session(folder / "review.sqlite", drawing, MouseLoftProposal())
+        return {"session_id": session_id, "review": review}
+
+    @app.get("/api/sessions/{session_id}")
+    def review(session_id: str):
+        return review_session(session_path(session_id))
+
+    @app.get("/api/sessions/{session_id}/drawing")
+    def session_drawing(session_id: str):
+        session = session_path(session_id)
+        source = Path(review_session(session)["source_drawing"]["path"]).resolve()
+        if source.parent != session.parent or source.name not in {"drawing.png", "drawing.jpg", "drawing.jpeg"} or not source.is_file():
+            raise HTTPException(404, "Session drawing not found.")
+        return FileResponse(source)
+
+    @app.post("/api/sessions/{session_id}/revise")
+    def revise(session_id: str, body: Correction):
+        return revise_session(session_path(session_id), body.geometry_ir, body.answers)
+
+    @app.post("/api/sessions/{session_id}/confirm")
+    def confirm(session_id: str, body: Confirmation):
+        return confirm_session(session_path(session_id), body.revision, body.digest, body.accepted_assumptions)
+
+    @app.post("/api/sessions/{session_id}/generate")
+    def generate(session_id: str):
+        path = session_path(session_id)
+        run = uuid.uuid4().hex
+        report = generate_session(path, path.parent / run)
+        return {"run": run, "report": report}
+
+    @app.get("/api/sessions/{session_id}/repair-status")
+    def repair_info(session_id: str):
+        from .gemini_repair import repair_status
+        return repair_status(session_path(session_id))
+
+    @app.post("/api/sessions/{session_id}/repair")
+    def repair(session_id: str, body: RepairRequest):
+        from .gemini_repair import repair_session
+        return repair_session(session_path(session_id),body.revision,body.digest,body.feedback,allow_api=body.allow_api)
+
+    @app.get("/api/sessions/{session_id}/exports/{run}/mesh")
+    def mesh(session_id: str, run: str):
+        from .mesh import read_triangles
+        triangles = read_triangles(export_path(session_id, run) / "blank.stl")
+        return {"positions": [value for triangle in triangles for point in triangle for value in point]}
+
+    @app.get("/api/sessions/{session_id}/exports/{run}/{name}")
+    def download(session_id: str, run: str, name: str):
+        if name not in {"blank.step", "blank.stl", "validation.json", "input.json", "review_receipt.json", "model.cadscript", "model_views.png"}:
+            raise HTTPException(404, "File not found.")
+        path=export_path(session_id, run) / name
+        if not path.is_file():raise HTTPException(404,"Export file not found.")
+        if name=='model_views.png':return FileResponse(path,media_type='image/png')
+        return FileResponse(path, filename=name)
+
+    app.mount("/assets", StaticFiles(directory=ROOT / "showcase-ui"), name="assets")
+    vendor = ROOT / "showcase-ui/node_modules/three"
+    if vendor.is_dir():
+        app.mount("/vendor", StaticFiles(directory=vendor), name="three")
+    return app
+
+
+app = create_app()
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="127.0.0.1", port=8765)

@@ -1,0 +1,18 @@
+{
+  "schema_version": "1",
+  "operation": "rounded_rectangle_extrusion",
+  "units": "mm",
+  "coordinate_system": "xy_centered_z_positive",
+  "width_mm": 100,
+  "height_mm": 60,
+  "depth_mm": 25,
+  "corner_radius_mm": 5,
+  "display_recess": {
+    "feature_id": "display_recess",
+    "operation": "rectangular_recess",
+    "placement": "centered_top_z",
+    "width_mm": 60,
+    "height_mm": 30,
+    "depth_mm": 3
+  }
+}

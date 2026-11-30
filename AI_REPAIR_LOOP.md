@@ -1,0 +1,34 @@
+# Gemini CAD generation and repair loop
+
+The original showcase asked Gemini for one script and then checked whether it built. The new loop lets Gemini inspect the source drawing, its previous script, saved CAD failures and, when available, **views of the actual exported model**. It proposes a replacement script and plan. You review and confirm each new revision before geometry generation. No manual code or mouse template is injected by this repair service.
+
+This is an implemented feedback mechanism, **not measured proof that Gemini reliably reconstructs arbitrary drawings**. Offline tests prove request/evidence construction and workflow safeguards; live from-scratch evaluation is still required. The manually rebuilt revision 4 remains an engineering reference, not an autonomous AI success.
+
+## Use it from the drawing
+
+1. Start a **fresh session** with **Use mouse drawing · AI scripting**. Do not start the evaluation by repairing the manually rebuilt mouse. Load selection itself makes no request.
+2. Consent to one Google request and Analyze. Review proposed dimensions, silhouette/section plan, assumptions, questions and source code. Missing information and unsupported/unsafe syntax block generation.
+3. Confirm the proposal and Generate CAD. Execution remains in the existing restricted interpreter and resource-limited worker.
+4. If generation fails, describe the issue under **Ask Gemini to repair**, consent to one repair request, and click its button. The saved, revision-bound CAD error is included automatically.
+5. If geometry builds but looks wrong, describe the visual mismatch instead (for example, a side ridge, wrong dome position, pointed ends or missing seams). The repair request includes the source image, current script and freshly rendered top/front/side/isometric views of the actual matching exported STL.
+6. Review the new AI proposal and assumptions, confirm, then Generate again. The repair request never executes geometry or records approval. Repeat only within the request limit, or stop and ask for missing design information.
+
+There is no automatic retry, hidden mock fallback or silent code repair. Limit: **three repair request attempts per session**, including failed/interrupted attempts, in addition to the initial interpretation. Every repair consumes separate explicit consent. A second in-flight request is blocked; a reservation older than three minutes can be marked interrupted to recover from a crashed server, while still counting toward the cap. A timeout may have reached Google; billing status is not inferred locally.
+
+The UI shows the request count and flags sessions containing earlier human engineering edits. Repairing those sessions is supported, but is not evidence of drawing-only generation. Actual CAD view images are downloadable from new v4 exports as `model_views.png`.
+
+## Constraints and evidence
+
+- Known overall dimensions and existing required symmetry/section checks cannot be changed or weakened by a repair. If the original dimension interpretation is wrong, correct those fields explicitly first; the revised contract still needs confirmation. New/null information can be proposed for review.
+- Only the exact current revision's source hash, code, static blockers, confirmed CAD errors and matching export receipt are used. An older revision's model is never presented as current CAD. The STL is revalidated and rendered locally; no generated image or reference CAD replaces it.
+- Source changes and concurrent user edits during a Google request prevent application of its result. Old revisions, decisions, files and successful exports remain intact. Unchanged code without a clarification question is not presented as a repair.
+- Every repair stores a source-revision/digest context, feedback, evidence hashes, status and result revision in SQLite `ai_repair_attempts`. Confirmed CAD failures are recorded in `cad_failures`. Initial inference metrics are in `inference_metrics`; repair rows retain elapsed request time and SDK token counts when available. Only known numeric usage fields are recorded, never credentials, headers or full SDK responses. Monetary cost is not estimated from token counts.
+- Output still needs designer inspection. Generic solid/bounds/STEP/STL checks and optional symmetry/section checks do not prove drawing fidelity. AI visual comparison is also fallible.
+
+The image transport follows Google's [multiple-image guidance](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/image-understanding) and [official Python SDK](https://googleapis.github.io/python-genai/index.html). Source and CAD evidence are separate image parts; structured repair output uses the existing restricted scripting schema.
+
+## Honest reliability evaluation
+
+See `examples/benchmarks/AI_SCRIPTING_EVALUATION.md`. A valid trial starts with only the drawing and generic modelling instructions, uses no copied engineering solution or manually selected station dimensions, and preserves all failures. It measures build/export success and designer-reviewed resemblance separately. Report the number of trials, repair requests, elapsed time, token usage and human geometry edits; never turn one attractive example into an accuracy percentage.
+
+Implementation verification used simulated Google responses and real local CAD execution/rendering. The full regression suite passed 335 tests before the final provenance test, followed by 20 focused repair tests and 55 final provider/prompt/repair/bounds tests. Offline browser QA completed generation → actual views → new unconfirmed repair revision and enforced the three-request cap. No live request was made while implementing this loop. Live output quality and repeatability remain unverified.

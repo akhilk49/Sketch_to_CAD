@@ -1,0 +1,17 @@
+{
+  "schema_version": "2",
+  "operation": "rounded_rectangle_extrusion",
+  "units": "mm",
+  "coordinate_system": "xy_centered_z_positive",
+  "width_mm": 100,
+  "height_mm": 60,
+  "depth_mm": 25,
+  "corner_radius_mm": 5,
+  "features": [
+    {"feature_id": "mounting_hole_1", "operation": "through_hole", "face": "top_z", "x_mm": -40, "y_mm": -20, "diameter_mm": 4},
+    {"feature_id": "display_recess", "operation": "rectangular_recess", "face": "top_z", "x_mm": 0, "y_mm": 0, "width_mm": 60, "height_mm": 30, "depth_mm": 3},
+    {"feature_id": "mounting_hole_2", "operation": "through_hole", "face": "top_z", "x_mm": 40, "y_mm": -20, "diameter_mm": 4},
+    {"feature_id": "mounting_hole_3", "operation": "through_hole", "face": "top_z", "x_mm": -40, "y_mm": 20, "diameter_mm": 4},
+    {"feature_id": "mounting_hole_4", "operation": "through_hole", "face": "top_z", "x_mm": 40, "y_mm": 20, "diameter_mm": 4}
+  ]
+}

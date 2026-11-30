@@ -1,0 +1,11 @@
+{
+  "code": "import cadquery as cq\n\nstations = [(-60.0, 8.0, 3.0), (-48.0, 44.0, 22.0), (-30.0, 59.0, 34.0), (-10.0, 65.0, 39.8), (10.0, 62.0, 37.5), (30.0, 57.0, 28.0), (48.0, 42.0, 16.0), (60.0, 10.0, 3.0)]\n\nwires = []\nfor st in stations:\n    y = st[0]\n    w = st[1]\n    h = st[2]\n    hw = w / 2.0\n    pts = [(-hw * 0.85, h * 0.55), (-hw * 0.45, h * 0.92), (0.0, h), (hw * 0.45, h * 0.92), (hw * 0.85, h * 0.55), (hw, 0.0)]\n    plane = cq.Workplane(\"XZ\", origin=(0,y,0))\n    w_obj = plane.moveTo(-hw, 0.0).spline(pts, includeCurrent=True, tangents=[(0,1),(0,-1)]).lineTo(-hw, 0.0).close().val()\n    wires.append(w_obj)\n\nsolid = cq.Solid.makeLoft(wires)\nresult = cq.Workplane(\"XY\").newObject([solid])",
+  "coordinate_system": "xy_centered_z_positive",
+  "depth_mm": 40,
+  "height_mm": 120,
+  "operation": "cad_script",
+  "plan": "ENGINEERING CORRECTION of the saved Gemini proposal, not a new AI interpretation.\nOverall dimensions: X width 65 mm, Y length 120 mm, Z height 40 mm; centered X/Y, flat underside Z=0, front +Y.\nUse a smooth (not ruled) loft through eight XZ arch stations (Y,width,height) mm:\n(-60,8,3), (-48,44,22), (-30,59,34), (-10,65,39.8), (10,62,37.5), (30,57,28), (48,42,16), (60,10,3).\nEach symmetric spline starts at (-width/2,0), includes that starting point, then interpolates\n(-0.85*width/2,0.55*height), (-0.45*width/2,0.92*height), (0,height),\n(0.45*width/2,0.92*height), (0.85*width/2,0.55*height), (width/2,0).\nUse vertical spline end tangents (0,1) and (0,-1), and a straight bottom closure at Z=0.\nPlace planes with explicit origin=(0,Y,0), because XZ offsets otherwise run along -Y.\nThe 65 mm-wide section's height is reduced from 40 to 39.8 mm and the Y=10 shoulder width\nfrom 64.5 to 62 mm to control smooth-loft overshoot. These are proposed shape changes requiring acceptance.\nThe actual loft maximum height, not any single section height, is checked against 40 mm.\nNo automatic resizing, axis swapping at execution, or relaxed tolerance is used.\nSmall flat end caps and solid interior; wheel, button seams, mounting and hollowing remain omitted.\nAll curvature and control points remain proposed design choices, not measured reconstruction.",
+  "schema_version": "4",
+  "units": "mm",
+  "width_mm": 65.0
+}

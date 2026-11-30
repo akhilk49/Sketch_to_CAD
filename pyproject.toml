@@ -1,0 +1,17 @@
+[project]
+name = "sketch-to-cad"
+version = "0.0.1"
+description = "Local precision CAD prototype, starting with a validated geometry engine"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "cadquery>=2.6,<3",
+    "pydantic>=2,<3",
+    "google-genai>=1,<3",
+    "fastapi>=0.115,<1",
+    "uvicorn>=0.30,<1",
+    "python-multipart>=0.0.20,<1",
+    "pillow>=11,<14",
+]
+
+[dependency-groups]
+dev = ["pytest>=8,<10", "httpx>=0.28,<1"]

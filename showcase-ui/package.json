@@ -1,0 +1,6 @@
+{
+  "name": "sketch-to-cad-showcase",
+  "private": true,
+  "version": "0.1.0",
+  "dependencies": { "three": "^0.180.0" }
+}

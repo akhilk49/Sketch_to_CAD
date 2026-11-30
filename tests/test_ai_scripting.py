@@ -1,0 +1,244 @@
+"""Offline fake-Gemini, real worker, adversarial language and consent tests."""
+from copy import deepcopy
+import json
+import math
+from pathlib import Path
+import subprocess
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+
+from sketch_to_cad.engine import export_bundle, build_blank
+from sketch_to_cad.gemini_script_provider import GeminiScriptProvider, normalize_script_response, script_response_schema
+from sketch_to_cad.interpretation import read_drawing
+from sketch_to_cad.ir import parse_spec
+from sketch_to_cad.script_language import Interpreter, validate_script
+from sketch_to_cad.script_runner import worker_environment
+from sketch_to_cad.showcase import create_app
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def reference():
+    return json.loads((ROOT / "examples/scripting/mouse_reference_v4.json").read_text())
+
+
+def proposal():
+    spec = reference()
+    return {"summary": "SIMULATED GEMINI: proposed solid mouse body; no API call.",
+            "geometry_ir": {k: spec[k] for k in ("width_mm", "height_mm", "depth_mm", "plan", "code")},
+            "evidence": [{"field_pointer": "/width_mm", "description": "Fake test evidence"}],
+            "assumptions": [{"item_id": "proposed_sections", "field_pointer": "/plan",
+                             "text": "All section dimensions are proposed, not measured. Solid body, no wheel, split buttons or hollowing."}],
+            "questions": []}
+
+
+@pytest.mark.parametrize("source", [
+    "import os\nresult = cq.Workplane('XY').box(1,1,1)",
+    "from cadquery import Workplane\nresult=1",
+    "import cadquery as os\nresult=1",
+    "result = __import__('os').system('echo bad')",
+    "result = open('file')",
+    "result = eval('1')",
+    "result = exec('1')",
+    "result = cq.__dict__",
+    "result = cq.Workplane.__globals__",
+    "result = cq.Workplane('XY').export('file')",
+    "result = cq.importers.importStep('file')",
+    "result = cq.Workplane('XY').text('x',1,1,fontPath='secret')",
+    "result = (1).__class__.__base__.__subclasses__()",
+    "result = getattr(cq, 'exporters')",
+    "result = (lambda: 1)()",
+    "def helper():\n    return 1\nresult=helper()",
+    "while True:\n    result=1",
+    "result = [i for i in range(5)]",
+    "result = cq.Workplane(*args)",
+    "result = cq.Workplane(**kwargs)",
+    "result = 2**100000000",
+    "cq = 3\nresult=1",
+    "math = 3\nresult=1",
+    "x.y = 3\nresult=1",
+    "for cq in range(2):\n    result=1",
+    "result = cq.Workplane('XY').box(1,1,1)\nimport socket",
+])
+def test_reject_unsafe_language_before_execution(source):
+    with pytest.raises(ValueError): validate_script(source)
+    spec = reference()
+    spec["code"] = source
+    with pytest.raises(ValidationError): parse_spec(json.dumps(spec))
+
+
+@pytest.mark.parametrize("source, message", [
+    ("result='a'*100", "Arithmetic"),
+    ("result=range(100000)", "numeric|collection"),
+    ("result=range(1000)", "collection"),
+    ("result=10000*10000", "numeric"),
+    ("result='not a solid'", "CAD shape"),
+    ("x=[]\nresult=x.box(1,1,1)", "object type"),
+    ("f=cq.Workplane\nresult=f", "attributes are not values"),
+    ("result=1\nfor i in range(256):\n    for j in range(256):\n        result=1", "budget"),
+    ("result=1\nfor i in range(256):\n    result=abs(i)", "call budget"),
+])
+def test_runtime_bounds_and_type_dispatch(source, message):
+    with pytest.raises(ValueError, match=message): Interpreter().run(source)
+
+
+def test_script_size_immutability_and_no_parent_execution():
+    spec = parse_spec(json.dumps(reference()))
+    with pytest.raises(ValidationError): spec.code = "result=1"
+    with pytest.raises(ValueError, match="isolated"): build_blank(spec)
+    with pytest.raises(ValueError, match="32 KB"): validate_script("#"*33000)
+    with pytest.raises(ValueError, match="assign"): validate_script("x=1")
+
+
+def test_worker_environment_does_not_inherit_secrets(monkeypatch, tmp_path):
+    monkeypatch.setenv("GEMINI_API_KEY", "never-in-child")
+    monkeypatch.setenv("OPENAI_API_KEY", "never-in-child")
+    monkeypatch.setenv("PYTHONPATH", "untrusted")
+    monkeypatch.setenv("PRIVATE_USER_SECRET", "never-in-child")
+    env = worker_environment(tmp_path)
+    assert not any(k in env for k in ("GEMINI_API_KEY", "OPENAI_API_KEY", "PYTHONPATH", "PRIVATE_USER_SECRET"))
+    assert "never-in-child" not in json.dumps(env)
+    assert env["TEMP"] == str(tmp_path)
+
+
+def test_real_isolated_mouse_worker_and_exports(tmp_path):
+    spec = parse_spec(json.dumps(reference()))
+    report = export_bundle(spec, tmp_path / "mouse")
+    assert report["execution"]["resource_limits"]
+    assert not report["execution"]["arbitrary_python"]
+    assert not report["execution"]["os_security_sandbox"]
+    assert report["cad"]["solid_count"] == 1
+    assert report["stl"]["closed_consistently_oriented"]
+    assert math.isclose(report["cad"]["volume_mm3"], 150387.811100, abs_tol=.0001)
+    assert (tmp_path / "mouse/model.cadscript").read_text() == spec.code
+    with pytest.raises(FileExistsError): export_bundle(spec, tmp_path / "mouse")
+
+
+def test_custom_script_supports_cuts_outside_existing_ir(tmp_path):
+    spec = reference()
+    spec.update(width_mm=20, height_mm=20, depth_mm=10,
+                code="result=cq.Workplane('XY').box(20,20,10,centered=(True,True,False)).faces('>Z').workplane().hole(4)")
+    report = export_bundle(parse_spec(json.dumps(spec)), tmp_path / "custom")
+    assert math.isclose(report["cad"]["volume_mm3"], 4000-math.pi*4*10, rel_tol=1e-8)
+
+
+@pytest.mark.parametrize("code", [
+    "result=cq.Workplane('XY').box(10,10,10,centered=(True,True,False))",  # Wrong dimensions.
+    "result=cq.Workplane('XY').rect(65,120).wire()",  # No solid.
+    "result=cq.Workplane('XY').box(65,120,40)",  # Wrong Z origin.
+    "result=cq.Workplane('XY').box(10,10,10).add(cq.Workplane('XY').box(5,5,5).translate((30,0,0)))",
+])
+def test_failed_geometry_never_publishes(tmp_path, code):
+    d = reference()
+    d["code"] = code
+    with pytest.raises(ValueError): export_bundle(parse_spec(json.dumps(d)), tmp_path / "bad")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_worker_timeout_and_crash_do_not_publish(tmp_path, monkeypatch):
+    import sketch_to_cad.script_runner as runner
+    def timeout(*args, **kwargs): raise subprocess.TimeoutExpired("worker", 90)
+    monkeypatch.setattr(runner.subprocess, "run", timeout)
+    with pytest.raises(ValueError, match="time limit"):
+        export_bundle(parse_spec(json.dumps(reference())), tmp_path / "timeout")
+    assert list(tmp_path.iterdir()) == []
+    monkeypatch.setattr(runner.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=1))
+    with pytest.raises(ValueError, match="resource limits"):
+        export_bundle(parse_spec(json.dumps(reference())), tmp_path / "crash")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_script_validation_failure_does_not_publish(tmp_path, monkeypatch):
+    def fail(*args, **kwargs): raise ValueError("injected invalid mesh")
+    monkeypatch.setattr("sketch_to_cad.mesh.validate_stl", fail)
+    with pytest.raises(ValueError, match="injected"):
+        export_bundle(parse_spec(json.dumps(reference())), tmp_path / "meshfail")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_script_gemini_uses_image_and_own_contract(monkeypatch):
+    monkeypatch.setattr("sketch_to_cad.gemini_provider.settings", lambda: {"GEMINI_API_KEY": "test-secret"})
+    calls = []
+    class Client:
+        def __init__(self, **kwargs):
+            assert kwargs["http_options"].retry_options.attempts == 1
+            self.models = self
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def generate_content(self, **kwargs):
+            calls.append(kwargs)
+            return SimpleNamespace(text=json.dumps(proposal()))
+    provider = GeminiScriptProvider(allow_api=True, model="test", client_factory=Client)
+    interpreted = provider.interpret(read_drawing(ROOT / "examples/drawings/computer_mouse_concept.png"))
+    assert len(calls) == 1
+    assert calls[0]["contents"][0].inline_data.mime_type == "image/png"
+    assert "RESTRICTED CadQuery" in calls[0]["contents"][1]
+    assert calls[0]["config"].response_json_schema == script_response_schema()
+    assert interpreted.provider == "gemini-script:test"
+    assert interpreted.geometry_ir["schema_version"] == "4"
+    assert len(interpreted.assumptions) == 4
+    assert "test-secret" not in interpreted.model_dump_json()
+
+
+def test_script_gemini_requires_consent_key_and_rejects_approval(monkeypatch):
+    with pytest.raises(ValueError, match="consent"): GeminiScriptProvider()
+    monkeypatch.setattr("sketch_to_cad.gemini_provider.settings", lambda: {})
+    with pytest.raises(ValueError, match="not configured"): GeminiScriptProvider(allow_api=True)
+    d = proposal()
+    d["approved"] = True
+    with pytest.raises(ValueError): normalize_script_response(json.dumps(d), "test")
+
+
+def test_http_script_review_confirmation_edit_and_exports(tmp_path, monkeypatch):
+    # Fake only the paid provider result. Actual language/worker/CAD/export path runs.
+    def fake_interpret(self, drawing): return normalize_script_response(json.dumps(proposal()), "fake-test")
+    monkeypatch.setattr(GeminiScriptProvider, "interpret", fake_interpret)
+    monkeypatch.setattr("sketch_to_cad.gemini_provider.settings", lambda: {"GEMINI_API_KEY": "fake"})
+    with TestClient(create_app(tmp_path), base_url="http://127.0.0.1:8765") as client:
+        token = client.get("/api/config").json()["token"]
+        headers = {"X-Showcase-Token": token}
+        def post(url, body=None): return client.post(url, json=body, headers=headers)
+        image = ROOT / "examples/drawings/computer_mouse_concept.png"
+        denied = client.post("/api/interpret", data={"mode": "gemini_script", "use_sample": "true"}, headers=headers)
+        assert denied.status_code == 400
+        created = client.post("/api/interpret", data={"mode": "gemini_script", "allow_api": "true"},
+                              files={"file": (image.name, image.read_bytes(), "image/png")}, headers=headers).json()
+        prefix = '/api/sessions/'+created["session_id"]
+        review = created["review"]
+        assert review["ready_for_confirmation"] and not review["generation_allowed"]
+        assert post(prefix+"/generate").status_code == 400
+        body = dict(revision=review["revision"], digest=review["digest"], confirmed=True,
+                    accepted_assumptions=[a["item_id"] for a in review["interpretation"]["assumptions"]])
+        assert post(prefix+"/confirm", dict(body, accepted_assumptions=[])).status_code == 400
+        assert post(prefix+"/confirm", body).json()["generation_allowed"]
+        generated = post(prefix+"/generate")
+        assert generated.status_code == 200, generated.text
+        exported = prefix+'/exports/'+generated.json()["run"]
+        for name in ("blank.step", "blank.stl", "model.cadscript", "mesh", "review_receipt.json"):
+            assert client.get(exported+'/'+name).status_code == 200
+        ir = deepcopy(review["interpretation"]["geometry_ir"])
+        ir["code"] += "\n# change invalidates consent\n"
+        revised = post(prefix+"/revise", dict(geometry_ir=ir, answers={})).json()
+        assert not revised["generation_allowed"]
+        assert post(prefix+"/confirm", body).status_code == 400
+        assert post(prefix+"/generate").status_code == 400
+        ir["code"] = "result=open('bad')"
+        revised = post(prefix+"/revise", dict(geometry_ir=ir, answers={})).json()
+        assert revised["blockers"] and not revised["ready_for_confirmation"]
+
+
+def test_missing_dimensions_and_unsafe_script_block_review(tmp_path):
+    from sketch_to_cad.review_workflow import create_session
+    class Provider:
+        def interpret(self, drawing):
+            d = proposal()
+            d["geometry_ir"]["depth_mm"] = None
+            d["geometry_ir"]["code"] = "result=open('bad')"
+            d["questions"] = [{"item_id": "depth", "text": "Height?", "field_pointer": "/depth_mm"}]
+            return normalize_script_response(json.dumps(d), "test")
+    review = create_session(tmp_path / "review.sqlite", ROOT / "examples/drawings/computer_mouse_concept.png", Provider())
+    assert len(review["blockers"]) >= 3
+    assert not review["generation_allowed"]

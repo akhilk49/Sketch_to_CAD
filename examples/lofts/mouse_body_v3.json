@@ -1,0 +1,21 @@
+{
+  "schema_version": "3",
+  "operation": "lofted_body",
+  "units": "mm",
+  "coordinate_system": "xy_centered_z_positive",
+  "profile": "half_ellipse_flat_base",
+  "interpolation": "smooth",
+  "width_mm": 65,
+  "height_mm": 120,
+  "depth_mm": 40,
+  "sections": [
+    {"section_id":"rear_cap", "y_mm":-60, "width_mm":4, "height_mm":3},
+    {"section_id":"rear", "y_mm":-50, "width_mm":38, "height_mm":22},
+    {"section_id":"rear_shoulder", "y_mm":-35, "width_mm":58, "height_mm":35},
+    {"section_id":"crown", "y_mm":-15, "width_mm":65, "height_mm":40},
+    {"section_id":"middle", "y_mm":5, "width_mm":62, "height_mm":36},
+    {"section_id":"front_shoulder", "y_mm":25, "width_mm":58, "height_mm":27},
+    {"section_id":"front", "y_mm":45, "width_mm":45, "height_mm":17},
+    {"section_id":"front_cap", "y_mm":60, "width_mm":8, "height_mm":6}
+  ]
+}

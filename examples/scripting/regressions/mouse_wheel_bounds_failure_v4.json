@@ -1,0 +1,11 @@
+{
+  "code": "import cadquery as cq\n\nstations = [\n    (-60.0, 4.0, 2.0),\n    (-50.0, 44.0, 18.0),\n    (-30.0, 60.0, 33.0),\n    (-10.0, 65.0, 39.5),\n    (10.0, 64.0, 39.8),\n    (25.0, 58.0, 34.0),\n    (45.0, 46.0, 21.0),\n    (60.0, 4.0, 2.0)\n]\n\nwires = []\nfor st in stations:\n    y = st[0]\n    w = st[1]\n    h = st[2]\n    hw = w / 2.0\n    pts = [(hw * 0.72, h * 0.88), (0.0, h), (-hw * 0.72, h * 0.88), (-hw, 0.0)]\n    w_obj = (\n        cq.Workplane(\"XZ\", origin=(0.0, y, 0.0))\n        .moveTo(-hw, 0.0)\n        .lineTo(hw, 0.0)\n        .spline(pts, includeCurrent=True)\n        .close()\n    )\n    wires.append(w_obj.val())\n\nmouse_body = cq.Solid.makeLoft(wires)\n\nwheel = (\n    cq.Workplane(\"YZ\", origin=(0.0, 21.0, 31.0))\n    .cylinder(height=8.0, radius=7.0)\n)\n\nresult = cq.Workplane(\"XY\").newObject([mouse_body]).union(wheel)",
+  "coordinate_system": "xy_centered_z_positive",
+  "depth_mm": 40,
+  "height_mm": 120,
+  "operation": "cad_script",
+  "plan": "1. Define transverse cross-sections along the Y-axis (from Y = -60 mm to Y = +60 mm) using width and height parameters matching the orthographic views.\n2. Construct each cross-section profile on XZ workplanes with a flat bottom edge at Z = 0 and a smooth top spline passing through upper envelope points.\n3. Loft the sequential section wires into a single solid outer ergonomic body.\n4. Construct an 8 mm wide scroll wheel cylinder positioned at Y = 21 mm, Z = 31 mm.\n5. Union the scroll wheel detail with the main mouse body to form the complete outer concept model.",
+  "schema_version": "4",
+  "units": "mm",
+  "width_mm": 65
+}

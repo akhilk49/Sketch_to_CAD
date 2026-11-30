@@ -1,0 +1,41 @@
+{
+  "schema_version": "4",
+  "operation": "cad_script",
+  "units": "mm",
+  "coordinate_system": "xy_centered_z_positive",
+  "width_mm": 65,
+  "height_mm": 120,
+  "depth_mm": 40,
+  "code": "# Engineering silhouette-guided proposal; section values are approximations.\nstations = [(-60, 4, 8), (-57, 20, 17), (-50, 39, 28), (-40, 51, 35), (-25, 59, 39), (-12, 62.5, 39.95), (0, 64, 38.5), (15, 65, 34.5), (30, 63, 27), (45, 53, 18), (55, 33, 11), (60, 4, 8)]\nwires = []\nfor station in stations:\n    y = station[0]\n    w = station[1]\n    h = station[2]\n    upper_right = cq.Edge.makeEllipse(w/2, h-6, pnt=(0,y,6), dir=(0,-1,0), xdir=(1,0,0), angle1=0, angle2=90)\n    upper_left = cq.Edge.makeEllipse(w/2, h-6, pnt=(0,y,6), dir=(0,-1,0), xdir=(1,0,0), angle1=90, angle2=180)\n    left = cq.Edge.makeLine((-w/2,y,6),(-w/2,y,0))\n    base = cq.Edge.makeLine((-w/2,y,0),(w/2,y,0))\n    right = cq.Edge.makeLine((w/2,y,0),(w/2,y,6))\n    wires.append(cq.Wire.assembleEdges([upper_right,upper_left,left,base,right]))\nbody = cq.Workplane(\"XY\").newObject([cq.Solid.makeLoft(wires)])\nskin = body.cut(body.translate((0,0,-0.5)))\nmiddle_slot = cq.Workplane(\"XY\").box(0.6,60,60).translate((0,36,25)).intersect(skin)\nbutton_slot = cq.Workplane(\"XY\").box(80,0.6,60).translate((0,6,25)).intersect(skin)\nbody = body.cut(middle_slot).cut(button_slot)\nwheel = cq.Workplane(\"YZ\",origin=(0,28,21)).cylinder(height=8,radius=11)\nresult = body.union(wheel)\n",
+  "plan": "VISUAL RECONSTRUCTION PROPOSAL, not a new Gemini interpretation or unique engineering reconstruction. Proposed transverse sections (Y,width,height) mm: [(-60, 4, 8), (-57, 20, 17), (-50, 39, 28), (-40, 51, 35), (-25, 59, 39), (-12, 62.5, 39.95), (0, 64, 38.5), (15, 65, 34.5), (30, 63, 27), (45, 53, 18), (55, 33, 11), (60, 4, 8)]. Five-edge closed profiles use paired quarter ellipses above a 6 mm lower band and flat Z=0 base, with consistent vertex correspondence. Smooth loft, rear dome near Y=-12, front +Y lower. Overall X/Y/Z target 65/120/40 mm. Proposed button marks: 0.6 mm width, 0.5 mm surface-depth center seam from Y=6 toward front, and transverse seam at Y=6. These are cosmetic grooves in one solid, not independent functioning buttons. Interpret the wheel annotation as 8 mm axial width and 22 mm cylinder diameter, at Y=28/Z=21; wheel embed depth/location are proposed and visible top-view length may differ from 22 mm. Solid interior, small 4 mm-wide end caps, no underside features/hollowing. Section dimensions, 6 mm band, grooves and hidden wheel geometry are proposed rather than fully dimensioned by the image. This supersedes prior spline profiles and 14 mm wheel. Require orthographic and visual review before acceptance.",
+  "shape_checks": {
+    "symmetry_x": true,
+    "sections": [
+      {
+        "y_mm": -50,
+        "width_mm": 39,
+        "height_mm": 28
+      },
+      {
+        "y_mm": -25,
+        "width_mm": 59,
+        "height_mm": 39
+      },
+      {
+        "y_mm": -12,
+        "width_mm": 62.5,
+        "height_mm": 39.95
+      },
+      {
+        "y_mm": 0,
+        "width_mm": 64,
+        "height_mm": 38.5
+      },
+      {
+        "y_mm": 45,
+        "width_mm": 53,
+        "height_mm": 18
+      }
+    ]
+  }
+}

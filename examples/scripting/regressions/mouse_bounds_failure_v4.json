@@ -1,0 +1,11 @@
+{
+  "code": "import cadquery as cq\n\nstations = [(-59.8, 8.0, 3.0), (-48.0, 44.0, 22.0), (-30.0, 59.0, 34.0), (-10.0, 65.0, 40.0), (10.0, 64.5, 37.5), (30.0, 57.0, 28.0), (48.0, 42.0, 16.0), (59.8, 10.0, 3.0)]\n\nwires = []\nfor st in stations:\n    y = st[0]\n    w = st[1]\n    h = st[2]\n    hw = w / 2.0\n    pts = [(-hw * 0.85, h * 0.55), (-hw * 0.45, h * 0.92), (0.0, h), (hw * 0.45, h * 0.92), (hw * 0.85, h * 0.55), (hw, 0.0)]\n    plane = cq.Workplane(\"XZ\").workplane(offset=y)\n    w_obj = plane.moveTo(-hw, 0.0).spline(pts).lineTo(-hw, 0.0).close().val()\n    wires.append(w_obj)\n\nsolid = cq.Solid.makeLoft(wires)\nresult = cq.Workplane(\"XY\").newObject([solid])",
+  "coordinate_system": "xy_centered_z_positive",
+  "depth_mm": 120.0,
+  "height_mm": 40.0,
+  "operation": "cad_script",
+  "plan": "Model the outer ergonomic shell of the wireless computer mouse using a smooth loft across 8 cross-sectional stations along the Y-axis (from Y = -59.8 mm at the rear to Y = +59.8 mm at the front nose). Each section is constructed on an XZ plane offset along Y. Profiles consist of a 7-point top arch spline combined with a flat bottom line at Z = 0. The stations (Y, width, height) are: (-59.8, 8.0, 3.0), (-48.0, 44.0, 22.0), (-30.0, 59.0, 34.0), (-10.0, 65.0, 40.0), (10.0, 64.5, 37.5), (30.0, 57.0, 28.0), (48.0, 42.0, 16.0), and (59.8, 10.0, 3.0). The resulting wires are lofted into a single solid body.",
+  "schema_version": "4",
+  "units": "mm",
+  "width_mm": 65.0
+}

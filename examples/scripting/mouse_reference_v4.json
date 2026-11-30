@@ -1,0 +1,11 @@
+{
+  "schema_version": "4",
+  "operation": "cad_script",
+  "units": "mm",
+  "coordinate_system": "xy_centered_z_positive",
+  "width_mm": 65,
+  "height_mm": 120,
+  "depth_mm": 40,
+  "plan": "Engineering reference solid outer body. Eight half-ellipse XZ sections on Z=0 at (Y,width,height) mm: [(-60, 4, 3), (-50, 38, 22), (-35, 58, 35), (-15, 65, 40), (5, 62, 36), (25, 58, 27), (45, 45, 17), (60, 8, 6)]. Smooth loft, front +Y, finite flat end caps; no wheel, button splits, mounting or hollowing. Dimensions are proposed, not extracted from the drawing.",
+  "code": "# Engineering reference, not Gemini output.\nsections = [(-60, 4, 3), (-50, 38, 22), (-35, 58, 35), (-15, 65, 40), (5, 62, 36), (25, 58, 27), (45, 45, 17), (60, 8, 6)]\nwires = []\nfor section in sections:\n    y = section[0]\n    w = section[1]\n    h = section[2]\n    arc = cq.Edge.makeEllipse(w/2, h, pnt=(0,y,0), dir=(0,-1,0), xdir=(1,0,0), angle1=0, angle2=180)\n    bottom = cq.Edge.makeLine((-w/2,y,0), (w/2,y,0))\n    wires.append(cq.Wire.assembleEdges([arc,bottom]))\nresult = cq.Solid.makeLoft(wires, ruled=False)\n"
+}
