@@ -13,7 +13,7 @@ This is an implemented feedback mechanism, **not measured proof that Gemini reli
 5. If geometry builds but looks wrong, describe the visual mismatch instead (for example, a side ridge, wrong dome position, pointed ends or missing seams). The repair request includes the source image, current script and freshly rendered top/front/side/isometric views of the actual matching exported STL.
 6. Review the new AI proposal and assumptions, confirm, then Generate again. The repair request never executes geometry or records approval. Repeat only within the request limit, or stop and ask for missing design information.
 
-There is no automatic retry, hidden mock fallback or silent code repair. Limit: **three repair request attempts per session**, including failed/interrupted attempts, in addition to the initial interpretation. Every repair consumes separate explicit consent. A second in-flight request is blocked; a reservation older than three minutes can be marked interrupted to recover from a crashed server, while still counting toward the cap. A timeout may have reached Google; billing status is not inferred locally.
+There is no automatic retry, hidden mock fallback or silent code repair. Limit: **three repair request attempts per session**, including failed/interrupted attempts, in addition to the initial interpretation. Every repair consumes separate explicit consent. A second in-flight request is blocked; a reservation older than five minutes can be marked interrupted to recover from a crashed server, while still counting toward the cap. A timeout may have reached Google; billing status is not inferred locally.
 
 The UI shows the request count and flags sessions containing earlier human engineering edits. Repairing those sessions is supported, but is not evidence of drawing-only generation. Actual CAD view images are downloadable from new v4 exports as `model_views.png`.
 
@@ -26,6 +26,14 @@ The UI shows the request count and flags sessions containing earlier human engin
 - Output still needs designer inspection. Generic solid/bounds/STEP/STL checks and optional symmetry/section checks do not prove drawing fidelity. AI visual comparison is also fallible.
 
 The image transport follows Google's [multiple-image guidance](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/image-understanding) and [official Python SDK](https://googleapis.github.io/python-genai/index.html). Source and CAD evidence are separate image parts; structured repair output uses the existing restricted scripting schema.
+
+## Google busy refusals
+
+If Google refuses a repair because it is overloaded (HTTP 503 "high demand") or rate-limited (HTTP 429), no reply was produced, so the attempt is recorded with status `provider_unavailable` and HTTP code, but it **does not count** toward the three-request limit. The error says so. Each retry still needs its own consent click, and busy refusals never reopen a session that has already used its three counted attempts. Timeouts, other errors and every received reply (accepted or rejected) still count.
+
+## When a reply is rejected
+
+If Google replies but the proposal breaks the rules above, nothing is applied and the error now says why, for example `the repair changed the confirmed shape checks (1 section size(s) changed at Y=10)`, `the repair changed the confirmed overall X width from 65 mm to 66 mm`, `the reply was not valid JSON (it may have been cut off)`, `the reply hit the 32768-token output limit and was cut off` (Gemini's thinking tokens share the output cap) or which proposal fields were malformed. Reasons are written by our own validation code and never echo the model's text. The attempt still counts toward the three-request limit, and its reason is stored as `rejection_reason` in the attempt's `metrics_json`. If a dimension or check you confirmed is itself wrong, correct it in the review panel, save and confirm that revision, then request a repair.
 
 ## Honest reliability evaluation
 

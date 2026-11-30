@@ -5,11 +5,36 @@ import json
 from pathlib import Path
 import tempfile
 
+from .gemini_provider import REQUEST_TIMEOUT_SECONDS, ProposalRejected
 from .gemini_script_provider import GeminiScriptProvider, normalize_script_response, script_prompt
 from .interpretation import Evidence, read_drawing
 from .review_workflow import (append_provider_revision, canonical, connect, review_session)
 
 MAX_REPAIR_REQUESTS = 3
+# A reservation is only treated as stuck once it is older than the longest possible request.
+STALE_RESERVATION_SECONDS = REQUEST_TIMEOUT_SECONDS + 60
+# Google busy/rate-limit refusals (no reply produced) are kept for audit but not counted.
+NOT_COUNTED = 'provider_unavailable'
+
+
+def _shape_check_difference(old, new):
+    """Describe a shape-check change using only numbers and our own field names."""
+    if not isinstance(new, dict):
+        return "the checks were replaced with an invalid value"
+    notes = []
+    if new.get("symmetry_x") != old.get("symmetry_x"):
+        notes.append("X-symmetry requirement changed")
+    old_sections, new_sections = old.get("sections") or [], new.get("sections")
+    if not isinstance(new_sections, list):
+        notes.append("section list missing")
+    elif len(new_sections) != len(old_sections):
+        notes.append(f"{len(old_sections)} required sections became {len(new_sections)}")
+    else:
+        changed = [s.get("y_mm") for s, t in zip(old_sections, new_sections) if s != t]
+        if changed:
+            stations = ", ".join(f"Y={y:g}" if isinstance(y, (int, float)) else "?" for y in changed[:8])
+            notes.append(f"{len(changed)} section size(s) changed at {stations}")
+    return "; ".join(notes) or "check values changed"
 
 
 class GeminiRepairProvider(GeminiScriptProvider):
@@ -26,6 +51,10 @@ top/front/side silhouettes and isometric detail with the source. Identify mismat
 in plan, then return a complete corrected script and assumptions. Do not simply fit
 the bounding box, drop visible features, claim accuracy, or copy a previous bad model.
 Preserve known overall dimensions, units, axes and existing required shape_checks.
+If a locked shape_checks station conflicts with an added feature (for example a wheel
+passing through that Y position), move or resize the FEATURE so the station measures
+only the body, or ask a blocking question; never alter the checks. Fix the stated
+problems with the smallest complete change; keep the plan short.
 Fix CAD errors as well as resemblance: profile symmetry, section correspondence,
 front/rear proportions, dome position, wheel visibility and seams where appropriate.
 Do not assume the CAD image is correct because it passed validity checks. If no CAD
@@ -49,15 +78,22 @@ CONTEXT DATA:
         proposal = normalize_script_response(text,self.model)
         old = self.context["previous_interpretation"]["geometry_ir"]
         new = proposal.geometry_ir
+        labels = {"width_mm": "overall X width", "height_mm": "overall Y length", "depth_mm": "overall Z height"}
         for name in ("width_mm","height_mm","depth_mm"):
             if old.get(name) is not None and new.get(name) != old[name]:
-                raise ValueError("Gemini repair changed a required overall dimension; no repair was applied.")
+                value = new.get(name)
+                shown = f"{value:g} mm" if isinstance(value, (int, float)) and not isinstance(value, bool) else "a missing/non-numeric value"
+                raise ProposalRejected(f"the repair changed the confirmed {labels[name]} from {old[name]:g} mm to {shown}. "
+                                       "Repairs must keep reviewed overall dimensions; correct them yourself first if they are wrong.")
         if old.get("shape_checks") is not None:
             if new.get("shape_checks") not in (None,old["shape_checks"]):
-                raise ValueError("Gemini repair weakened/changed required shape checks; no repair was applied.")
+                raise ProposalRejected("the repair changed the confirmed shape checks ("
+                                       + _shape_check_difference(old["shape_checks"], new.get("shape_checks")) + "). "
+                                       "Repairs must keep reviewed shape checks.")
             new["shape_checks"] = old["shape_checks"]
         proposal.provider = f"gemini-script-repair:{self.model}"
-        proposal.summary = "AI REPAIR PROPOSAL: " + proposal.summary[:1900]
+        summary = proposal.summary.removeprefix("AI REPAIR PROPOSAL:").strip()
+        proposal.summary = "AI REPAIR PROPOSAL: " + summary[:1900]
         proposal.evidence.append(Evidence(source="cad_validation",field_pointer="/code",
             description="Repair context bound to prior revision/digest, source image and actual CAD/error evidence. No geometry was executed or approved by this request."))
         return proposal
@@ -80,9 +116,12 @@ def repair_status(path):
                 human_assisted=True
                 break
         if not connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ai_repair_attempts'").fetchone():
-            return {"attempts_used":0,"attempt_limit":MAX_REPAIR_REQUESTS,"human_assisted_history":human_assisted}
-        used=connection.execute("SELECT count(*) FROM ai_repair_attempts").fetchone()[0]
-    return {"attempts_used":used,"attempt_limit":MAX_REPAIR_REQUESTS,"human_assisted_history":human_assisted}
+            return {"attempts_used":0,"attempt_limit":MAX_REPAIR_REQUESTS,"human_assisted_history":human_assisted,
+                    "busy_refusals_not_counted":0}
+        used=connection.execute("SELECT count(*) FROM ai_repair_attempts WHERE status!=?",(NOT_COUNTED,)).fetchone()[0]
+        busy=connection.execute("SELECT count(*) FROM ai_repair_attempts WHERE status=?",(NOT_COUNTED,)).fetchone()[0]
+    return {"attempts_used":used,"attempt_limit":MAX_REPAIR_REQUESTS,"human_assisted_history":human_assisted,
+            "busy_refusals_not_counted":busy}
 
 
 def _context(path, review, feedback):
@@ -145,9 +184,9 @@ def repair_session(path, expected_revision, expected_digest, feedback, *, allow_
         _tables(connection)
         for pending in connection.execute("SELECT attempt_id,recorded_at FROM ai_repair_attempts WHERE status='requesting'").fetchall():
             age=(datetime.now(timezone.utc)-datetime.fromisoformat(pending['recorded_at'])).total_seconds()
-            if age<=180:raise ValueError("A Gemini repair request is already running for this session.")
+            if age<=STALE_RESERVATION_SECONDS:raise ValueError("A Gemini repair request is already running for this session.")
             connection.execute("UPDATE ai_repair_attempts SET status='interrupted' WHERE attempt_id=?",(pending['attempt_id'],))
-        if connection.execute('SELECT count(*) FROM ai_repair_attempts').fetchone()[0]>=MAX_REPAIR_REQUESTS:
+        if connection.execute('SELECT count(*) FROM ai_repair_attempts WHERE status!=?',(NOT_COUNTED,)).fetchone()[0]>=MAX_REPAIR_REQUESTS:
             raise ValueError("Repair request limit reached. No API request was made.")
         # Check again after preparing evidence; don't charge for a stale request.
         row=connection.execute('SELECT revision,digest FROM revisions ORDER BY revision DESC LIMIT 1').fetchone()
@@ -158,9 +197,15 @@ def repair_session(path, expected_revision, expected_digest, feedback, *, allow_
     try:
         proposal=provider.interpret(drawing)
         next_review=append_provider_revision(path,expected_revision,expected_digest,proposal)
-    except Exception:
+    except Exception as error:
+        metrics=getattr(provider,'last_request_metrics',{}) or {}
+        busy=metrics.get('status')==NOT_COUNTED
         with connect(path) as connection:
-            connection.execute("UPDATE ai_repair_attempts SET status='failed_or_stale',metrics_json=? WHERE attempt_id=?",(canonical(getattr(provider,'last_request_metrics',{})),attempt_id))
+            connection.execute("UPDATE ai_repair_attempts SET status=?,metrics_json=? WHERE attempt_id=?",
+                               (NOT_COUNTED if busy else 'failed_or_stale',canonical(metrics),attempt_id))
+        if busy:
+            raise ValueError(f"{error} Google refused the request because it was busy, so this attempt does not "
+                             "count toward the repair limit. Try again later.") from None
         raise
     with connect(path) as connection:
         connection.execute("UPDATE ai_repair_attempts SET status='proposed',result_revision=?,metrics_json=? WHERE attempt_id=?",(next_review['revision'],canonical(getattr(provider,'last_request_metrics',{})),attempt_id))

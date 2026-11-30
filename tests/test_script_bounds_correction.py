@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import sqlite3
+from types import SimpleNamespace
 
 import cadquery as cq
 import pytest
@@ -176,3 +177,40 @@ def test_correction_of_identically_saved_bad_code_needs_fresh_consent(tmp_path):
     assert third["interpretation"]["geometry_ir"]["code"] != second["interpretation"]["geometry_ir"]["code"]
     with pytest.raises(ValueError, match="changed"): approve(path, second)
     with pytest.raises(ValueError, match="blocked"): generate_session(path, tmp_path / "unapproved_wheel")
+
+
+def test_prompt_states_orientation_construction_and_check_placement_rules():
+    from sketch_to_cad.gemini_repair import GeminiRepairProvider
+    prompt = script_prompt()
+    assert "front MUST be at +Y" in prompt and "scroll wheel and buttons" in prompt
+    assert "for y, w, h in rows" in prompt and "len() is not available" in prompt
+    assert "cq.Edge.makeEllipse" in prompt and "overshoots" in prompt
+    assert "measure the FINAL solid" in prompt and "outside every feature's Y extent" in prompt
+    for leaked in ("65", "120", "8 x 22", "22 mm"):
+        assert leaked not in prompt  # no mouse dimensions are injected
+    repair = GeminiRepairProvider.request_prompt(SimpleNamespace(context={}))
+    assert "move or resize the FEATURE" in repair and "never alter the checks" in repair
+
+
+def test_prompt_loop_example_is_valid_in_the_restricted_language():
+    from sketch_to_cad.script_language import Interpreter, validate_script
+    source = ("rows = [(1.0, 2.0), (3.0, 4.0)]\ntotal = 0.0\nfor i in range(2):\n    row = rows[i]\n"
+              "    total = total + row[0]\nresult = cq.Workplane('XY').box(total, 1, 1)\n")
+    validate_script(source)
+    Interpreter().run(source)
+    with pytest.raises(ValueError):
+        validate_script(source.replace("for i in range(2):\n    row = rows[i]\n", "for a, b in rows:\n    row = (a, b)\n"))
+    with pytest.raises(ValueError):
+        Interpreter().run(source.replace("range(2)", "range(len(rows))"))
+
+
+def test_prompt_half_ellipse_recipe_hits_exact_section_extents():
+    import cadquery as cq
+    from sketch_to_cad.script_language import Interpreter
+    source = ("e1 = cq.Edge.makeEllipse(20.0, 15.0, cq.Vector(0.0, 5.0, 0.0), cq.Vector(0.0, -1.0, 0.0), "
+              "cq.Vector(1.0, 0.0, 0.0), 0.0, 180.0)\n"
+              "e2 = cq.Edge.makeLine(cq.Vector(-20.0, 5.0, 0.0), cq.Vector(20.0, 5.0, 0.0))\n"
+              "result = cq.Workplane('XY').add(cq.Face.makeFromWires(cq.Wire.assembleEdges([e1, e2])))\n")
+    face = Interpreter().run(source)
+    box = (face.val() if hasattr(face, "val") else face).BoundingBox()
+    assert (box.xmin, box.xmax, box.zmin, box.zmax) == pytest.approx((-20, 20, 0, 15), abs=1e-6)

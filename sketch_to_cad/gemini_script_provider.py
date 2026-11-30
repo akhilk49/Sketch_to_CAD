@@ -1,6 +1,6 @@
 """Gemini proposes restricted CAD source and a human-readable modelling contract."""
 import json
-from .gemini_provider import GeminiProvider
+from .gemini_provider import GeminiProvider, ProposalRejected
 from .interpretation import Interpretation
 from .script_language import CONSTRUCTORS, WORKPLANE_METHODS, SKETCH_METHODS, SHAPE_METHODS
 
@@ -29,6 +29,10 @@ Do not claim confirmation, execution, accuracy, or successful exports.
 Start with a single SOLID OUTER BODY for the computer mouse, not a hollow housing.
 Use visible overall dimensions as evidence. X=width, Y=length with front +Y,
 XY centered, underside Z=0, Z=height, all mm. For other drawings follow these axes.
+ORIENTATION: the FRONT is the end a user points forward; for a mouse it is the end
+with the scroll wheel and buttons. The front MUST be at +Y and the rear at -Y. Place
+features, station tables and shape_checks in that frame, and state in plan which
+drawing feature identifies the front. Never build a model reversed along Y.
 IMPORTANT JSON naming: width_mm is X width; height_mm is Y LENGTH;
 depth_mm is Z VERTICAL HEIGHT. The legacy names are not view labels.
 Map width_mm=X_width, height_mm=Y_length, depth_mm=Z_height from actual drawing data.
@@ -48,6 +52,10 @@ Do not equate a valid solid and matching overall size with resemblance. Use shap
 to require X symmetry when the drawing supports it and section sizes from the proposed
 plan. Use sections=[] when no section size can be responsibly specified. No invented
 accuracy percentages, success guarantees or self-approval. These checks need user review.
+shape_checks sections measure the FINAL solid, including every union (wheel, button,
+boss). Never put a section station inside the Y range occupied by an added feature;
+keep each station at least 1 mm outside every feature's Y extent, or omit it.
+Keep plan concise and specific (about 250 words or fewer).
 
 code is a RESTRICTED CadQuery Python-like script, NOT arbitrary Python. Final model
 must be assigned to result (one Workplane/Shape solid). No exports, file operations,
@@ -58,6 +66,9 @@ CAD methods may only appear in calls. Use simple variable assignments, list/tupl
 literals, integer indexing, numeric + - * / and bounded for loops over lists or range.
 Loops max 256 items, max 256 total constructor/method/helper calls, max 10000 interpreter
 steps, script <=32000 UTF8 bytes, AST <=4096 nodes. No starred args, no tuple unpacking.
+A for loop target must be ONE plain name and len() is not available. Write:
+for i in range(11): (the literal row count) then row = rows[i] and x = row[0].
+NEVER write: for y, w, h in rows: (tuple unpacking is rejected).
 Numeric helpers abs/min/max accept positional numbers. math supports sin cos tan sqrt
 radians degrees atan2 and pi. Lists support append only. No pow or ** expressions.
 No hardcoded output paths. Do not fetch or invent files. No markdown fences in code.
@@ -65,10 +76,14 @@ Choose geometry that can be built with the constructors/methods below. You can c
 splines, lofts, sweeps, revolves and booleans instead of choosing a predefined part.
 All finite numeric values must be within +/-10000. Collections max256, strings max256.
 Prefer 6–10 finite closed loft sections for a mouse, each with consistent orientation
-and matching topology; a spline plus straight bottom is suitable. You may use a
-half-ellipse if appropriate, but are not required to use one. Ends must be capped with
-small finite sections, not collapsed zero-width wires. Max envelope error is 0.05 mm;
-avoid spline overshoot. No automatic retries or repairs will execute on the user's behalf.
+and matching topology, closed by a straight base at Z=0. When a section must reach
+exactly its stated width and height, build its arch from EXACT curves: a half-ellipse
+(cq.Edge.makeEllipse with semi-axes half-width and height, angles 0 to 180) or circular
+arcs, joined to the base with cq.Edge.makeLine and cq.Wire.assembleEdges. A spline forced
+through points overshoots them (measured 2-4 mm sideways in real attempts; end tangents
+alone still overshot about 0.35 mm), so only use a spline when you also keep it inside
+the envelope. Ends must be capped with small finite sections, not collapsed zero-width
+wires. Max envelope error is 0.05 mm. No automatic retries or repairs will execute.
 CAD pitfalls: XZ workplanes have a -Y normal. Use cq.Workplane("XZ", origin=(0,y,0))
 for an explicitly positive Y station instead of workplane(offset=y). When a spline
 must start at a preceding moveTo point, set includeCurrent=True. A spline can exceed
@@ -81,14 +96,14 @@ collapsed sections. Any revised station dimensions or simplifications belong in 
 
 def normalize_script_response(text, model):
     if not text or len(text.encode("utf-8")) > 1_000_000:
-        raise ValueError("Empty/oversized Gemini script proposal.")
+        raise ProposalRejected("Empty/oversized Gemini script proposal.")
     raw = json.loads(text)
     if set(raw) != {"summary", "geometry_ir", "evidence", "assumptions", "questions"}:
-        raise ValueError("Unexpected script proposal fields.")
+        raise ProposalRejected("Unexpected script proposal fields.")
     geometry = raw["geometry_ir"]
     required = {"width_mm", "height_mm", "depth_mm", "plan", "code"}
     if not required <= set(geometry) or set(geometry)-required-{"shape_checks"}:
-        raise ValueError("Unexpected script geometry fields.")
+        raise ProposalRejected("Unexpected script geometry fields.")
     geometry.update(schema_version="4", operation="cad_script", units="mm",
                     coordinate_system="xy_centered_z_positive")
     for item in raw["evidence"] + raw["assumptions"] + raw["questions"]:

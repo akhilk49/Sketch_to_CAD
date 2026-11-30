@@ -11,6 +11,30 @@ from .interpretation import DrawingSource, Interpretation
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MODEL = "gemini-3.6-flash"
+# Google refused before doing any work: overloaded (503) or rate-limited (429).
+PROVIDER_BUSY_CODES = {429, 503}
+# Thinking models with drawing + CAD-view images can need well over 90 s under load.
+REQUEST_TIMEOUT_SECONDS = 240
+# Thinking tokens share this cap with the answer; 12000 cut off a real repair reply.
+MAX_OUTPUT_TOKENS = 32768
+
+
+class ProposalRejected(ValueError):
+    """Our own reason for rejecting a reply. Safe to show: contains no raw model text."""
+
+
+def rejection_reason(error: Exception) -> str | None:
+    """Explain why a received reply was rejected, without echoing model output."""
+    from pydantic import ValidationError
+    if isinstance(error, ProposalRejected):
+        return str(error)
+    if isinstance(error, json.JSONDecodeError):
+        return "the reply was not valid JSON (it may have been cut off)."
+    if isinstance(error, ValidationError):
+        fields = sorted({re.sub(r"[^A-Za-z0-9_/]", "", "/".join(str(p) for p in item["loc"]))[:60] or "root"
+                         for item in error.errors()})
+        return "its fields did not match the proposal format (" + ", ".join(fields[:6]) + ")."
+    return None
 
 
 def settings() -> dict[str, str]:
@@ -94,23 +118,23 @@ Use question pointers such as /depth_mm or /features/0/depth_mm. No markdown/cod
 
 def normalize_response(text: str, model: str) -> Interpretation:
     if not text or len(text.encode("utf-8")) > 1_000_000:
-        raise ValueError("Gemini returned an empty or oversized interpretation.")
+        raise ProposalRejected("Gemini returned an empty or oversized interpretation.")
     raw = json.loads(text)
     if set(raw) != {"summary", "geometry_ir", "evidence", "assumptions", "questions"}:
-        raise ValueError("Gemini response did not match the interpretation contract.")
+        raise ProposalRejected("Gemini response did not match the interpretation contract.")
     geometry = raw["geometry_ir"]
     if set(geometry) != {"width_mm", "height_mm", "depth_mm", "corner_radius_mm", "features"}:
-        raise ValueError("Gemini base geometry contains unsupported fields.")
+        raise ProposalRejected("Gemini base geometry contains unsupported fields.")
     for feature in geometry["features"]:
         operation = feature.get("operation")
         dimensions = {"through_hole": {"diameter_mm"}, "blind_hole": {"diameter_mm", "depth_mm"},
                       "rectangular_recess": {"width_mm", "height_mm", "depth_mm"}}.get(operation)
         if dimensions is None:
-            raise ValueError("Gemini proposed an unsupported operation.")
+            raise ProposalRejected("Gemini proposed an unsupported operation.")
         allowed = {"feature_id", "operation", "x_mm", "y_mm"} | dimensions
         unused = set(feature) - allowed
         if any(key not in {"width_mm", "height_mm", "diameter_mm", "depth_mm"} or feature[key] is not None for key in unused):
-            raise ValueError("Gemini proposed unsupported feature parameters.")
+            raise ProposalRejected("Gemini proposed unsupported feature parameters.")
         for key in unused:
             del feature[key]
         feature["face"] = "top_z"
@@ -174,21 +198,38 @@ class GeminiProvider:
         started=time.perf_counter()
         try:
             with factory(api_key=self.api_key, http_options=types.HttpOptions(
-                    timeout=90_000, retry_options=types.HttpRetryOptions(attempts=1))) as client:
+                    timeout=REQUEST_TIMEOUT_SECONDS*1000, retry_options=types.HttpRetryOptions(attempts=1))) as client:
                 response = client.models.generate_content(
                     model=self.model,
                     contents=self.request_contents(content, mime),
                     config=types.GenerateContentConfig(response_mime_type="application/json",
-                                                       response_json_schema=request_schema, max_output_tokens=12000))
+                                                       response_json_schema=request_schema, max_output_tokens=MAX_OUTPUT_TOKENS))
         except Exception as error:
-            self.last_request_metrics={**fingerprints,"model":self.model,"elapsed_seconds":time.perf_counter()-started,"status":"failed"}
+            code = getattr(error, "code", None)
+            busy = isinstance(code, int) and code in PROVIDER_BUSY_CODES
+            self.last_request_metrics={**fingerprints,"model":self.model,"elapsed_seconds":time.perf_counter()-started,
+                                       "status":"provider_unavailable" if busy else "failed",
+                                       **({"http_status":code} if isinstance(code, int) else {})}
             raise ValueError(safe_api_error(error, self.api_key)) from None
         self.last_request_metrics={**fingerprints,"model":self.model,"elapsed_seconds":time.perf_counter()-started,"status":"response_received"}
         usage=getattr(response,'usage_metadata',None)
         for name in ('prompt_token_count','candidates_token_count','total_token_count','cached_content_token_count','thoughts_token_count'):
             value=getattr(usage,name,None)
             if type(value) is int and 0<=value<=1_000_000_000:self.last_request_metrics[name]=value
+        candidates=getattr(response,'candidates',None) or [None]
+        finish=getattr(getattr(candidates[0],'finish_reason',None),'name',None)
+        if isinstance(finish,str) and finish.isupper() and len(finish)<40:self.last_request_metrics['finish_reason']=finish
         try:
+            if finish=='MAX_TOKENS':
+                used=[f"{self.last_request_metrics[k]} {label}" for k,label in (('thoughts_token_count','thinking'),('candidates_token_count','answer'))
+                      if k in self.last_request_metrics]
+                raise ProposalRejected(f"the reply hit the {MAX_OUTPUT_TOKENS}-token output limit and was cut off"
+                                       + (f" ({' + '.join(used)} tokens)" if used else "") + ".")
             return self.normalize(response.text)
         except (ValueError, TypeError, KeyError, AttributeError) as error:
-            raise ValueError("Gemini did not return a usable structured interpretation. No geometry was generated. Retry explicitly or use labeled mock mode.") from None
+            reason = rejection_reason(error)
+            if reason is None:
+                raise ValueError("Gemini did not return a usable structured interpretation. No geometry was generated. Retry explicitly or use labeled mock mode.") from None
+            self.last_request_metrics.update(status="rejected", rejection_reason=reason[:500])
+            raise ValueError(f"Gemini replied, but the proposal was rejected: {reason} "
+                             "Nothing was applied and no geometry was generated.") from None
