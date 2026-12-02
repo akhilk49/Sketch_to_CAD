@@ -1,0 +1,80 @@
+{
+  "part": "Ribbed L-bracket (Challenge 05)",
+  "units": "mm",
+  "datum": "origin at the centre-line (X=0) of the base underside, Y=0 at mid-depth; Z up",
+  "width_x": 100.0,
+  "base": {
+    "y0": -40.0,
+    "y1": 40.0,
+    "t": 10.0,
+    "front_corner_r": 8.0
+  },
+  "upright": {
+    "y0": 30.0,
+    "y1": 40.0,
+    "top_z": 70.0,
+    "top_corner_r": 10.0
+  },
+  "bend_fillet_r": 6.0,
+  "gussets": {
+    "x_faces": [
+      [
+        -48.0,
+        -40.0
+      ],
+      [
+        40.0,
+        48.0
+      ]
+    ],
+    "y_toe": -10.0,
+    "z_top": 50.0
+  },
+  "slots": {
+    "centres": [
+      [
+        -20.0,
+        -15.0
+      ],
+      [
+        20.0,
+        -15.0
+      ]
+    ],
+    "length": 24.0,
+    "width": 10.0
+  },
+  "bore": {
+    "d": 32.0,
+    "x": 0.0,
+    "z": 45.0
+  },
+  "bolt_holes": {
+    "d": 6.0,
+    "pcd": 48.0,
+    "angles_deg": [
+      45.0,
+      135.0,
+      225.0,
+      315.0
+    ]
+  },
+  "reference": {
+    "bounds_mm": [
+      [
+        -50,
+        50
+      ],
+      [
+        -40,
+        40
+      ],
+      [
+        0,
+        70
+      ]
+    ],
+    "volume_mm3": 139169.91239008188,
+    "analytic_volume_mm3": 139169.91239008185
+  }
+}

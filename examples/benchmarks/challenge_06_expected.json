@@ -1,0 +1,66 @@
+{
+  "part": "Flanged pump housing (Challenge 06)",
+  "units": "mm",
+  "datum": "origin on the main axis at the flange underside; Z up along the axis; boss on +X",
+  "flange": {
+    "size": 120.0,
+    "t": 12.0,
+    "corner_r": 15.0
+  },
+  "flange_holes": {
+    "pitch": 90.0,
+    "d": 11.0,
+    "cbore_d": 18.0,
+    "cbore_depth": 4.0
+  },
+  "body": {
+    "d": 80.0,
+    "top_z": 70.0,
+    "base_fillet_r": 4.0
+  },
+  "neck": {
+    "d": 60.0,
+    "top_z": 85.0,
+    "chamfer": 2.0
+  },
+  "bores": {
+    "recess_d": 64.0,
+    "recess_depth": 3.0,
+    "main_d": 50.0,
+    "main_top_z": 75.0,
+    "top_d": 36.0
+  },
+  "top_holes": {
+    "count": 6,
+    "d": 4.2,
+    "depth": 8.0,
+    "pcd": 48.0,
+    "start_deg": 0.0
+  },
+  "boss": {
+    "d": 30.0,
+    "axis_z": 45.0,
+    "face_x": 56.0
+  },
+  "port": {
+    "d": 14.0
+  },
+  "reference": {
+    "bounds_mm": [
+      [
+        -60,
+        60
+      ],
+      [
+        -60,
+        60
+      ],
+      [
+        0,
+        85
+      ]
+    ],
+    "volume_mm3": 342973.9626526726,
+    "analytic_volume_mm3": 342973.96265992575
+  }
+}

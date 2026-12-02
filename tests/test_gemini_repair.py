@@ -378,7 +378,8 @@ def google_error(code):
 @pytest.mark.parametrize('code', [503, 429])
 def test_google_busy_refusals_do_not_use_repair_budget(session, monkeypatch, code):
     for _ in range(4):
-        with pytest.raises(ValueError, match='does not count toward the repair limit') as error:
+        with pytest.raises(ValueError, match=('quota or rate limit' if code == 429 else 'because it was busy')
+                           + '.*does not count toward the repair limit') as error:
             repair(session, provider_factory=raising_factory(monkeypatch, google_error(code)))
         assert f'status {code}' in str(error.value)
     status = repair_status(session)
@@ -462,3 +463,34 @@ def test_repair_summary_prefix_is_not_doubled(session, monkeypatch):
     response['summary'] = 'AI REPAIR PROPOSAL: echoed by the model'
     result = repair(session, provider_factory=real_parsing_factory(monkeypatch, json.dumps(response)))
     assert result['review']['interpretation']['summary'] == 'AI REPAIR PROPOSAL: echoed by the model'
+
+
+@pytest.mark.parametrize('model, expected', [('gemini-3.6-flash', 'LOW'), ('gemini-2.5-flash', None), ('SIMULATED', None)])
+def test_repairs_request_low_thinking_only_on_gemini_3(model, expected, monkeypatch):
+    from sketch_to_cad.gemini_provider import GeminiProvider
+    monkeypatch.setattr('sketch_to_cad.gemini_provider.settings', lambda: {'GEMINI_API_KEY': 'fake'})
+    configs = []
+
+    class Client:
+        def __init__(self, **kwargs): self.models = self
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def generate_content(self, **kwargs):
+            configs.append(kwargs['config'])
+            return SimpleNamespace(text=json.dumps(raw_response(REPAIRED)))
+
+    old = normalize_script_response(json.dumps(raw_response()), 'SIMULATED')
+    context = {'previous_interpretation': old.model_dump(mode='json'), 'user_feedback': 'x', 'cad_error': None}
+    GeminiRepairProvider(context=context, allow_api=True, client_factory=Client, model=model).interpret(read_drawing(SOURCE))
+    level = configs[0].thinking_config.thinking_level.name if configs[0].thinking_config else None
+    assert level == expected
+    assert GeminiProvider(allow_api=True, model=model).thinking_config() is None  # initial analysis unchanged
+
+
+@pytest.mark.parametrize('error', [__import__('httpx').ReadTimeout('timed out'), TimeoutError('timed out')])
+def test_client_timeout_says_google_did_not_answer_and_still_counts(session, monkeypatch, error):
+    with pytest.raises(ValueError) as raised:
+        repair(session, provider_factory=raising_factory(monkeypatch, error))
+    assert 'did not answer within 240 seconds' in str(raised.value)
+    assert 'does not count' not in str(raised.value)
+    assert repair_status(session)['attempts_used'] == 1

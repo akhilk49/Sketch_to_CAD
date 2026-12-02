@@ -1,0 +1,152 @@
+{
+  "schema_version": "5",
+  "units": "mm",
+  "coordinate_system": "absolute_xyz",
+  "body": {
+    "operation": "extrude",
+    "plane": "XY",
+    "depth_mm": 10.0,
+    "profile": {
+      "outer": {
+        "kind": "path",
+        "start": [
+          51.2,
+          -11.93984924527944
+        ],
+        "segments": [
+          {
+            "type": "arc",
+            "to": [
+              51.2,
+              11.93984924527944
+            ],
+            "radius_mm": 12.0,
+            "direction": "ccw",
+            "large_arc": false
+          },
+          {
+            "type": "line",
+            "to": [
+              -47.8,
+              21.889723616345638
+            ]
+          },
+          {
+            "type": "arc",
+            "to": [
+              -47.8,
+              -21.889723616345638
+            ],
+            "radius_mm": 22.0,
+            "direction": "ccw",
+            "large_arc": true
+          },
+          {
+            "type": "line",
+            "to": [
+              51.2,
+              -11.93984924527944
+            ]
+          }
+        ]
+      },
+      "inner": [
+        {
+          "kind": "circle",
+          "center": [
+            -50.0,
+            0.0
+          ],
+          "diameter_mm": 20.0
+        },
+        {
+          "kind": "circle",
+          "center": [
+            50.0,
+            0.0
+          ],
+          "diameter_mm": 8.0
+        },
+        {
+          "kind": "path",
+          "start": [
+            1.8418228388917015,
+            -11.019319613341246
+          ],
+          "segments": [
+            {
+              "type": "arc",
+              "to": [
+                1.8418228388917015,
+                11.019319613341246
+              ],
+              "radius_mm": 53.0,
+              "direction": "ccw",
+              "large_arc": false
+            },
+            {
+              "type": "arc",
+              "to": [
+                -4.027062765511133,
+                9.77184946843469
+              ],
+              "radius_mm": 3.0,
+              "direction": "ccw",
+              "large_arc": false
+            },
+            {
+              "type": "arc",
+              "to": [
+                -4.027062765511133,
+                -9.77184946843469
+              ],
+              "radius_mm": 47.0,
+              "direction": "cw",
+              "large_arc": false
+            },
+            {
+              "type": "arc",
+              "to": [
+                1.8418228388917015,
+                -11.019319613341246
+              ],
+              "radius_mm": 3.0,
+              "direction": "ccw",
+              "large_arc": false
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "features": [
+    {
+      "feature_id": "D1",
+      "operation": "blind_hole",
+      "face": "top_z",
+      "x_mm": -50.0,
+      "y_mm": 16.0,
+      "diameter_mm": 4.0,
+      "depth_mm": 5.0
+    },
+    {
+      "feature_id": "D2",
+      "operation": "blind_hole",
+      "face": "top_z",
+      "x_mm": -50.0,
+      "y_mm": -16.0,
+      "diameter_mm": 4.0,
+      "depth_mm": 5.0
+    },
+    {
+      "feature_id": "P1",
+      "operation": "rectangular_recess",
+      "face": "top_z",
+      "x_mm": -20.0,
+      "y_mm": 0.0,
+      "width_mm": 16.0,
+      "height_mm": 8.0,
+      "depth_mm": 2.0
+    }
+  ]
+}

@@ -15,6 +15,7 @@ from .gemini_provider import DEFAULT_MODEL, GeminiProvider, ROOT, settings
 from .interpretation import MockProvider
 from .loft_proposal import MouseLoftProposal
 from .gemini_script_provider import GeminiScriptProvider
+from .claude_provider import DEFAULT_CLAUDE_MODEL, ClaudeScriptProvider
 from .review_workflow import confirm_session, create_session, generate_session, review_session, revise_session
 
 
@@ -59,6 +60,9 @@ def create_app(storage: Path | None = None) -> FastAPI:
                 return JSONResponse({"detail": "Request too large."}, status_code=413)
         result = await call_next(request)
         result.headers["X-Content-Type-Options"] = "nosniff"
+        if request.url.path == "/" or request.url.path.startswith("/assets/"):
+            # Revalidate the UI on every load so an updated app.js is never mixed with a newer page.
+            result.headers["Cache-Control"] = "no-cache"
         result.headers["Referrer-Policy"] = "no-referrer"
         return result
 
@@ -88,7 +92,9 @@ def create_app(storage: Path | None = None) -> FastAPI:
     def config():
         current = settings()
         return {"key_configured": bool(current.get("GEMINI_API_KEY")),
-                "model": current.get("GEMINI_MODEL", DEFAULT_MODEL), "token": app.state.csrf}
+                "model": current.get("GEMINI_MODEL", DEFAULT_MODEL),
+                "claude_configured": bool(current.get("ANTHROPIC_API_KEY")),
+                "claude_model": current.get("CLAUDE_MODEL", DEFAULT_CLAUDE_MODEL), "token": app.state.csrf}
 
     @app.get("/api/sample")
     def sample():
@@ -97,9 +103,10 @@ def create_app(storage: Path | None = None) -> FastAPI:
     @app.post("/api/interpret")
     def interpret(file: UploadFile | None = File(default=None), mode: str = Form("gemini"),
                   use_sample: bool = Form(False), allow_api: bool = Form(False)):
-        if mode not in {"gemini", "gemini_script", "mock", "missing_depth"}:
-            raise ValueError("Choose Gemini or an explicitly labeled mock mode.")
-        provider = (GeminiScriptProvider(allow_api=allow_api) if mode == "gemini_script" else
+        if mode not in {"gemini", "gemini_script", "claude_script", "mock", "missing_depth"}:
+            raise ValueError("Choose Gemini, Claude or an explicitly labeled mock mode.")
+        provider = (ClaudeScriptProvider(allow_api=allow_api) if mode == "claude_script" else
+                    GeminiScriptProvider(allow_api=allow_api) if mode == "gemini_script" else
                     GeminiProvider(allow_api=allow_api) if mode == "gemini" else
                     MockProvider("missing_depth" if mode == "missing_depth" else "enclosure"))
         if file is not None:

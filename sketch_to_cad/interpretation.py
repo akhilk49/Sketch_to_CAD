@@ -21,7 +21,7 @@ class Evidence(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
     field_pointer: str = Field(min_length=1, max_length=200)
     description: str = Field(min_length=1, max_length=2000)
-    source: Literal["mock_fixture", "user_correction", "gemini_vision", "design_proposal", "cad_validation"]
+    source: Literal["mock_fixture", "user_correction", "gemini_vision", "claude_vision", "design_proposal", "cad_validation"]
 
 
 class Interpretation(BaseModel):

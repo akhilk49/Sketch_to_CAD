@@ -1,0 +1,70 @@
+{
+  "part": "Flanged bearing block (Challenge 04)",
+  "units": "mm",
+  "datum": "origin at the centre of the base underside; Z up",
+  "base": {
+    "x": 120.0,
+    "y": 70.0,
+    "z": 12.0,
+    "corner_r": 10.0
+  },
+  "cbore_holes": {
+    "positions": [
+      [
+        -45.0,
+        -22.5
+      ],
+      [
+        45.0,
+        -22.5
+      ],
+      [
+        -45.0,
+        22.5
+      ],
+      [
+        45.0,
+        22.5
+      ]
+    ],
+    "hole_d": 9.0,
+    "cbore_d": 15.0,
+    "cbore_depth": 6.0
+  },
+  "boss": {
+    "d": 50.0,
+    "top_z": 45.0,
+    "base_fillet_r": 3.0,
+    "top_chamfer": 1.0
+  },
+  "bore": {
+    "d": 30.0,
+    "seat_d": 40.0,
+    "seat_depth": 8.0
+  },
+  "lube_hole": {
+    "d": 6.0,
+    "x": 0.0,
+    "z": 30.0,
+    "direction": "+Y wall into bore"
+  },
+  "reference": {
+    "bounds_mm": [
+      [
+        -60,
+        60
+      ],
+      [
+        -35,
+        35
+      ],
+      [
+        0,
+        45
+      ]
+    ],
+    "volume_mm3": 122540.86580394892,
+    "analytic_volume_without_lube_hole_mm3": 122824.46581018515,
+    "lube_hole_volume_mm3": 283.6000062362582
+  }
+}

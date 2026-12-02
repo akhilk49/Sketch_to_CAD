@@ -31,6 +31,10 @@ class ScriptModel(BaseModel):
     width_mm: float = Field(ge=1, le=1000, allow_inf_nan=False)
     height_mm: float = Field(ge=1, le=1000, allow_inf_nan=False)
     depth_mm: float = Field(ge=0.1, le=1000, allow_inf_nan=False)
+    # Centre of the overall X/Y bounding box in the drawing's own datum. 0/0 = centred
+    # (the original convention); a drawing datum elsewhere is kept, e.g. X -72..62 -> -5.
+    center_x_mm: float = Field(default=0.0, ge=-500, le=500, allow_inf_nan=False)
+    center_y_mm: float = Field(default=0.0, ge=-500, le=500, allow_inf_nan=False)
     plan: str = Field(min_length=1, max_length=6000)
     code: str = Field(min_length=1, max_length=32000)
     shape_checks: ScriptShapeChecks | None = None

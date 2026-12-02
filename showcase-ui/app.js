@@ -33,11 +33,12 @@ function clearSession(){sessionId=null;repairUsed=0;repairLimit=3;rememberSessio
 function showSource(url,name){$('source-image').src=url;$('source-name').textContent=name;$('source-preview').hidden=false;}
 $('drawing').addEventListener('change',()=>{selectedFile=$('drawing').files[0];sampleSelected=false;clearSession();if(selectedFile)showSource(URL.createObjectURL(selectedFile),selectedFile.name);});
 $('sample').onclick=()=>{selectedFile=null;sampleSelected=true;$('drawing').value='';clearSession();showSource('/api/sample','Sample · dimensioned enclosure drawing');status('Sample selected. Choose Gemini for actual image interpretation or a clearly labeled mock preset.');};
-$('mode').onchange=()=>{const mock=!['gemini','gemini_script'].includes($('mode').value);$('consent-row').hidden=mock;$('mode-note').textContent=mock?'Preset data only. This mode does not read drawing pixels or make an API call.':$('mode').value==='gemini_script'?'Experimental: Google proposes a CAD script and design assumptions. Review and confirm before isolated generation.':'Your image is sent to Google only when you analyze it.';$('api-consent').checked=false;};
-$('analyze').onclick=()=>run('Interpreting drawing… Gemini requests can take up to 90 seconds.',async()=>{
+const AI_MODES=['gemini','gemini_script','claude_script'];
+$('mode').onchange=()=>{const mode=$('mode').value,mock=!AI_MODES.includes(mode);$('consent-row').hidden=mock;$('consent-vendor').textContent=mode==='claude_script'?'Anthropic (Claude)':'Google';$('mode-note').textContent=mock?'Preset data only. This mode does not read drawing pixels or make an API call.':mode==='claude_script'?'Experimental: Anthropic Claude proposes a CAD script and design assumptions. Your image is sent to Anthropic only when you analyze it; each request is billed to your Claude credit. Review and confirm before isolated generation.':mode==='gemini_script'?'Experimental: Google proposes a CAD script and design assumptions. Review and confirm before isolated generation.':'Your image is sent to Google only when you analyze it.';$('api-consent').checked=false;};
+$('analyze').onclick=()=>run('Interpreting drawing… AI requests can take up to 4 minutes.',async()=>{
   if(!selectedFile&&!sampleSelected)throw new Error('Choose a drawing or load the sample first.');
   const mode=$('mode').value;
-  if(['gemini','gemini_script'].includes(mode)&&!$('api-consent').checked)throw new Error('Accept the drawing upload and API request notice before analyzing.');
+  if(AI_MODES.includes(mode)&&!$('api-consent').checked)throw new Error('Accept the drawing upload and API request notice before analyzing.');
   const form=new FormData();form.set('mode',mode);form.set('use_sample',sampleSelected?'true':'false');form.set('allow_api',$('api-consent').checked?'true':'false');if(selectedFile)form.set('file',selectedFile);
   const data=await request('/api/interpret',{method:'POST',body:form});
   clearModel();$('step3').classList.remove('active');sessionId=data.session_id;renderReview(data.review);$('api-consent').checked=false;$('step2').classList.add('active');status('Interpretation ready. Review dimensions, questions and assumptions before confirming.');
@@ -60,6 +61,11 @@ function renderReview(next){
   if(proposal.provider.startsWith('design:'))$('provider-label').textContent='DESIGN PROPOSAL · NO AI REQUEST';
   if(proposal.provider.startsWith('gemini-script:'))$('provider-label').textContent=`EXPERIMENTAL GEMINI CAD SCRIPT · ${proposal.provider.slice(14)}`;
   if(proposal.provider.startsWith('gemini-script-repair:'))$('provider-label').textContent=`GEMINI REPAIR PROPOSAL · ${proposal.provider.slice(21)}`;
+  if(proposal.provider.startsWith('claude-script:'))$('provider-label').textContent=`EXPERIMENTAL CLAUDE CAD SCRIPT · ${proposal.provider.slice(14)}`;
+  if(proposal.provider.startsWith('claude-script-repair:'))$('provider-label').textContent=`CLAUDE REPAIR PROPOSAL · ${proposal.provider.slice(21)}`;
+  const claudeSession=proposal.provider.startsWith('claude-script');
+  $('repair-vendor').textContent=claudeSession?'Anthropic (Claude)':'Google (Gemini)';$('repair-consent-vendor').textContent=claudeSession?'Claude':'Gemini';
+  $('repair-title').textContent=claudeSession?'Ask Claude to repair':'Ask Gemini to repair';$('repair').textContent=$('repair-title').textContent;
   if(proposal.provider.startsWith('gemini-script:')&&proposal.summary.startsWith('CORRECTED PROPOSAL:'))$('provider-label').textContent='ENGINEERING CORRECTION · ORIGINAL GEMINI PROPOSAL IN HISTORY';
   $('script-review').hidden=ir.schema_version!=='4';$('cad-plan').textContent=ir.plan||'';$('cad-code').value=ir.code||'';
   $('repair-panel').hidden=ir.schema_version!=='4';$('repair-consent').checked=false;
@@ -111,8 +117,8 @@ $('mouse-drawing').onclick=()=>run('Loading mouse concept drawing…',async()=>{
   const response=await fetch('/api/mouse-concept');if(!response.ok)throw new Error('Mouse drawing could not be loaded.');
   selectedFile=new File([await response.blob()],'computer_mouse_concept.png',{type:'image/png'});
   sampleSelected=false;$('drawing').value='';clearSession();showSource('/api/mouse-concept',selectedFile.name);
-  $('mode').value='gemini_script';$('mode').onchange();
-  status('Mouse drawing selected. Allow one Google request, then Analyze. Review the returned plan, script and assumptions before confirming.');
+  if($('mode').value!=='claude_script')$('mode').value='gemini_script';$('mode').onchange();
+  status('Mouse drawing selected. Choose Gemini or Claude scripting, allow one AI request, then Analyze. Review the returned plan, script and assumptions before confirming.');
 });
 $('mouse-loft').onclick=()=>run('Preparing mouse cross-sections for review…',async()=>{
   const data=await post('/api/mouse-loft-proposal');
@@ -148,7 +154,7 @@ function showMesh(positions){if(!renderer)return;clearModel();const geometry=new
 $('fit').onclick=fit;$('wire').onclick=()=>{if(object)object.material.wireframe=!object.material.wireframe;};
 initViewer();
 try{
-  config=await request('/api/config');$('connection').textContent=config.key_configured?`Gemini configured · ${config.model}`:'Gemini key needed · offline demo available';
+  config=await request('/api/config');$('connection').textContent=[config.key_configured?`Gemini · ${config.model}`:'Gemini key needed',config.claude_configured?`Claude · ${config.claude_model}`:'Claude key needed'].join('  ·  ');
   const saved=new URL(location.href).searchParams.get('session');
   if(saved){
     if(!/^[a-f0-9]{32}$/.test(saved))throw new Error('Invalid saved session link.');
@@ -156,7 +162,7 @@ try{
     sessionId=saved;renderReview(restored);$('step2').classList.add('active');
     showSource(`/api/sessions/${saved}/drawing`,'Saved session drawing');
     const provider=restored.interpretation.provider;
-    $('mode').value=provider.startsWith('gemini-script')?'gemini_script':provider.startsWith('mock:missing_depth')?'missing_depth':provider.startsWith('mock:')?'mock':'gemini';$('mode').onchange();
+    $('mode').value=provider.startsWith('claude-script')?'claude_script':provider.startsWith('gemini-script')?'gemini_script':provider.startsWith('mock:missing_depth')?'missing_depth':provider.startsWith('mock:')?'mock':'gemini';$('mode').onchange();
     showRepairCounts(await request(`/api/sessions/${saved}/repair-status`));
     status('Saved review restored. Review the latest revision and assumptions; generation requires its exact confirmation.');
   }

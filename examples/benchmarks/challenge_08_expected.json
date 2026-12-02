@@ -1,0 +1,96 @@
+{
+  "part": "Slim phone body (Challenge 08)",
+  "units": "mm",
+  "datum": "origin at the centre of the display face (Z = 0); Z toward the back; +Y toward the top end",
+  "sources": {
+    "sheet": [
+      "length 156.18",
+      "thickness 5.64",
+      "button protrusion 0.45",
+      "flat area starts 2.58 in from the exterior"
+    ],
+    "derived": [
+      "width 74.71 = 69.55 display active area + 2 x 2.58"
+    ],
+    "assumed": [
+      "corner R12",
+      "front round R2.58 (circular profile)",
+      "back round R0.8",
+      "button heights/lengths/positions",
+      "camera plateau and lens"
+    ]
+  },
+  "body": {
+    "width": 74.71,
+    "length": 156.18,
+    "thickness": 5.64,
+    "corner_r": 12.0
+  },
+  "edge_rounds": {
+    "front_r": 2.58,
+    "back_r": 0.8
+  },
+  "button_section": {
+    "protrusion": 0.45,
+    "height": 1.6,
+    "centre_z": 3.71
+  },
+  "buttons": [
+    {
+      "name": "Action",
+      "side": -1,
+      "from_top": 30.0,
+      "length": 7.0
+    },
+    {
+      "name": "Volume +",
+      "side": -1,
+      "from_top": 44.0,
+      "length": 9.0
+    },
+    {
+      "name": "Volume -",
+      "side": -1,
+      "from_top": 56.0,
+      "length": 9.0
+    },
+    {
+      "name": "Side",
+      "side": 1,
+      "from_top": 50.0,
+      "length": 17.0
+    }
+  ],
+  "plateau": {
+    "w": 64.0,
+    "l": 24.0,
+    "corner_r": 8.0,
+    "h": 2.0,
+    "from_top": 4.0,
+    "centre_y": 62.09
+  },
+  "lens": {
+    "d": 16.0,
+    "h": 0.8,
+    "x": -21.0,
+    "centre_y": 62.09
+  },
+  "reference": {
+    "bounds_mm": [
+      [
+        -37.805,
+        37.805
+      ],
+      [
+        -78.09,
+        78.09
+      ],
+      [
+        0,
+        8.44
+      ]
+    ],
+    "volume_mm3": 67578.27296349376,
+    "analytic_volume_mm3": 67578.27296349377
+  }
+}

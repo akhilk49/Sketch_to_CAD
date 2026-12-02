@@ -2,12 +2,50 @@
 import math
 
 
+def _fold_location(shape, box):
+    """Best-effort hint only (runs after the check has failed): the first Y where the
+    cross-section vanishes, or collapses to under 20% of the slices 2 mm either side."""
+    import cadquery as cq
+    ys, areas, y = [], [], box.ymin + 0.25
+    while y < box.ymax - 0.25:
+        try:
+            area = sum(face.Area() for face in shape.intersect(
+                cq.Face.makePlane(3000, 3000, basePnt=(0, y, 0), dir=(0, 1, 0))).Faces())
+        except Exception:
+            area = 0.0
+        ys.append(y)
+        areas.append(area)
+        y += 0.5
+    for i, (y, area) in enumerate(zip(ys, areas)):
+        if area <= 1e-6:
+            return y
+        if 4 <= i < len(areas) - 4 and area < 0.2 * min(areas[i - 4], areas[i + 4]):
+            return y
+    return None
+
+
+def check_not_self_intersecting(shape):
+    """A solid can pass isValid() yet have a surface that folds through itself; booleans,
+    symmetry checks and STEP interchange then fail unpredictably. Reject it plainly."""
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Check
+    if BRepAlgoAPI_Check(shape.wrapped, True, True).IsValid():
+        return
+    where = _fold_location(shape, shape.BoundingBox())
+    raise ValueError("The surface folds or intersects itself" + (f" near Y={where:.0f} mm" if where is not None else "")
+                     + ". This usually comes from a loft between neighbouring sections of very different size, for "
+                     "example a tiny end cap right next to a large section. Make sizes change gradually between "
+                     "neighbouring stations.")
+
+
 def validate_script_shape(shape, spec):
     if not shape.isValid() or len(shape.Solids()) != 1:
         raise ValueError("Script must produce exactly one valid solid.")
+    check_not_self_intersecting(shape)
     box = shape.BoundingBox()
     bounds = [(box.xmin, box.xmax), (box.ymin, box.ymax), (box.zmin, box.zmax)]
-    expected = [(-spec.width_mm/2, spec.width_mm/2), (-spec.height_mm/2, spec.height_mm/2), (0, spec.depth_mm)]
+    cx, cy = spec.center_x_mm, spec.center_y_mm
+    expected = [(cx - spec.width_mm/2, cx + spec.width_mm/2), (cy - spec.height_mm/2, cy + spec.height_mm/2),
+                (0, spec.depth_mm)]
     if any(abs(value-target) > 0.05 for pair, targets in zip(bounds, expected) for value, target in zip(pair, targets)):
         axes = "; ".join(f"{axis} actual [{actual[0]:.4f}, {actual[1]:.4f}], expected [{target[0]:.4f}, {target[1]:.4f}]"
                          for axis, actual, target in zip("XYZ", bounds, expected))
@@ -30,7 +68,14 @@ def validate_script_shape(shape, spec):
         import cadquery as cq
         checks = spec.shape_checks
         if checks.symmetry_x:
-            difference = shape.cut(shape.mirror("YZ")).Volume(tol=1e-10)
+            remainder = shape.cut(shape.mirror("YZ", cq.Vector(cx, 0, 0)))
+            if not remainder.isValid():
+                # An invalid boolean result says nothing about symmetry; never report it as asymmetry.
+                raise ValueError("Reviewed X symmetry could not be measured: the CAD kernel's mirror comparison failed "
+                                 "on this geometry. This usually means tiny sliver faces (for example from clipping "
+                                 "the body to a bounding box), which can also make the STEP file fragile. Simplify the "
+                                 "construction rather than forcing the envelope.")
+            difference = remainder.Volume(tol=1e-10)
             if not math.isfinite(difference) or abs(difference)/volume > 1e-5:
                 raise ValueError("Reviewed X symmetry check failed: the body has an asymmetric shape despite matching overall bounds.")
             report["symmetry_x"] = {"verified": True, "one_sided_difference_mm3": difference,
@@ -38,11 +83,13 @@ def validate_script_shape(shape, spec):
         results = []
         for section in checks.sections:
             cut = shape.intersect(cq.Face.makePlane(3000,3000,basePnt=(0,section.y_mm,0),dir=(0,1,0)))
-            if len(cut.Faces()) != 1:
-                raise ValueError(f"Reviewed section at Y={section.y_mm} must have one filled face.")
+            # Through-holes and slots legitimately split a slice into several faces; the check is
+            # the slice's overall width/height. Folded surfaces are caught by the self-intersection check.
+            if not cut.Faces():
+                raise ValueError(f"Reviewed section at Y={section.y_mm} is empty: the solid does not cross that station.")
             box = cut.BoundingBox()
             actual = [box.xmin,box.xmax,box.zmin,box.zmax]
-            target = [-section.width_mm/2,section.width_mm/2,0,section.height_mm]
+            target = [cx-section.width_mm/2,cx+section.width_mm/2,0,section.height_mm]
             if any(abs(a-b)>.1 for a,b in zip(actual,target)):
                 raise ValueError(f"Reviewed section dimensions at Y={section.y_mm} do not match (0.1 mm tolerance).")
             results.append({"y_mm":section.y_mm,"width_mm":box.xlen,"height_mm":box.zlen,"verified":True})

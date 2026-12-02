@@ -1,0 +1,111 @@
+{
+  "part": "Gearbox housing (Challenge 07)",
+  "units": "mm",
+  "datum": "origin at the centre of the flange underside (open bottom); Z up; X along the length",
+  "flange": {
+    "x": 190.0,
+    "y": 130.0,
+    "t": 10.0,
+    "corner_r": 15.0
+  },
+  "flange_holes": {
+    "d": 9.0,
+    "xs": [
+      -80.0,
+      0.0,
+      80.0
+    ],
+    "ys": [
+      -55.0,
+      55.0
+    ]
+  },
+  "shell": {
+    "x": 160.0,
+    "y": 100.0,
+    "top_z": 80.0,
+    "corner_r": 12.0
+  },
+  "cavity": {
+    "x": 148.0,
+    "y": 88.0,
+    "top_z": 72.0,
+    "corner_r": 6.0
+  },
+  "bearings": [
+    {
+      "x": -40.0,
+      "boss_d": 52.0,
+      "bore_d": 35.0
+    },
+    {
+      "x": 45.0,
+      "boss_d": 44.0,
+      "bore_d": 28.0
+    }
+  ],
+  "bearing_axis_z": 45.0,
+  "boss_height": 8.0,
+  "boss_holes_on_large_bosses": {
+    "d": 4.2,
+    "depth": 10.0,
+    "pcd": 44.0,
+    "angles_deg": [
+      45.0,
+      135.0,
+      225.0,
+      315.0
+    ]
+  },
+  "oil_boss": {
+    "x": -50.0,
+    "y": 0.0,
+    "boss_d": 30.0,
+    "boss_h": 6.0,
+    "hole_d": 16.0
+  },
+  "pad": {
+    "x": 30.0,
+    "y": 0.0,
+    "w": 60.0,
+    "l": 40.0,
+    "h": 3.0,
+    "corner_r": 5.0
+  },
+  "opening": {
+    "w": 36.0,
+    "l": 20.0,
+    "corner_r": 4.0
+  },
+  "pad_holes": {
+    "d": 5.0,
+    "depth": 8.0,
+    "dx": 22.0,
+    "dy": 14.0
+  },
+  "drain": {
+    "y": 0.0,
+    "z": 26.0,
+    "boss_d": 24.0,
+    "boss_h": 5.0,
+    "hole_d": 12.0
+  },
+  "reference": {
+    "bounds_mm": [
+      [
+        -95,
+        95
+      ],
+      [
+        -65,
+        65
+      ],
+      [
+        0,
+        86.0
+      ]
+    ],
+    "volume_mm3": 431297.7221573149,
+    "analytic_volume_mm3": 431297.7221573149
+  }
+}

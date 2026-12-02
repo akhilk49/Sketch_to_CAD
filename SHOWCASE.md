@@ -40,6 +40,24 @@ Keep that terminal running. Open [the local showcase](http://127.0.0.1:8765) in 
 
 For a compact presentation: explain the source drawing, show Gemini's interpretation, correct one dimension if appropriate, confirm, generate, orbit the actual model, and open the STEP in SolidWorks. Present this as a narrow engineering prototype with human review, not arbitrary image-to-CAD accuracy.
 
+## Claude (Anthropic) as a second AI provider
+
+The experimental CAD scripting mode and its repair loop can also use Anthropic's Claude. The structured "real image interpretation" mode stays Gemini-only.
+
+**Save your key (once).** Never paste it in chat. In PowerShell, from the project folder:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\configure_claude.py
+```
+
+Paste the key when asked (it stays hidden), then press Enter. It is saved as `ANTHROPIC_API_KEY` in the ignored `.env` file. Restart the showcase; the header should show `Claude · claude-opus-5-5`.
+
+**Use it.** Pick **Claude · experimental CAD scripting** in *Interpretation provider* (or click *Use mouse drawing · AI scripting* and then switch the provider), tick the consent box, which now names Anthropic, and click *Analyze drawing*. Review, confirm and generate as usual. Sessions started with Claude are repaired by Claude (**Ask Claude to repair**), with the same three-request limit and the same locked dimensions and checks.
+
+**What is sent and how it behaves.** The exact reviewed drawing (plus actual-model views for repairs), the same scripting prompt and JSON schema used for Gemini, and structured JSON output. Default model `claude-opus-5-5`; set `CLAUDE_MODEL` in `.env` to try another (for example `claude-sonnet-5-5`). Analysis uses effort `high`, repairs `medium`. Each click makes **exactly one** request: no automatic retries (`max_retries=0`), no fallback to another model, 240-second limit. Anthropic busy/limit refusals (HTTP 429/503/529) are recorded but not counted toward the repair limit; a refusal by the model's safety system is reported plainly.
+
+**Cost.** The Claude API has no free tier; requests are paid from prepaid credit. As of 1 December 2026 Opus 5.5 costs $4 / $20 per million input/output tokens. Based on token counts from our Gemini runs, expect roughly $0.20–0.35 per Analyze or repair on Opus 5.5, or about half that on Sonnet 5.5. These are estimates, not measurements. Set a spend limit at platform.claude.com → Settings → Spend limits.
+
 ## Offline rehearsal
 
 Choose **Mock · enclosure preset** or **Mock · missing-depth exercise**. These modes use predetermined dimensions, require no API key, make no network inference requests and are clearly labeled in the proposal. The missing-depth mode deliberately omits the overall depth even though the fixture drawing labels it. Enter 25 in Depth, provide an answer note, save, confirm and generate to rehearse corrections.

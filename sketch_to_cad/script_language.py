@@ -4,6 +4,8 @@ AST checks are a language boundary, not a sandbox for arbitrary Python. Only
 explicit constructors and type-specific modelling methods are dispatched.
 """
 import ast
+from functools import lru_cache
+import inspect
 import math
 import operator
 
@@ -24,6 +26,28 @@ BINOPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
 RESERVED = {"cq", "math", "range", "abs", "min", "max"}
 
 
+def signature_reference():
+    """Exact CadQuery parameter names for every allowed call, for the model prompt."""
+    import cadquery as cq
+    lines = []
+    for path in sorted(CONSTRUCTORS):
+        names = keyword_names(path=path)
+        if path == "cq.Vector":
+            lines.append("cq.Vector(x, y, z)")
+            continue
+        lines.append(f"{path}({', '.join(names)})" if names is not None else f"{path}(several call forms)")
+    for title, cls, methods in (("Workplane", cq.Workplane, WORKPLANE_METHODS), ("Sketch", cq.Sketch, SKETCH_METHODS),
+                                ("Solid/Shape", cq.Solid, SHAPE_METHODS)):
+        parts = []
+        for method in sorted(methods):
+            if not hasattr(cls, method):
+                continue
+            names = _parameters(getattr(cls, method))
+            parts.append(f".{method}({', '.join(names)})" if names is not None else f".{method}(several call forms)")
+        lines.append(title + " methods: " + " ".join(parts))
+    return "\n".join(lines)
+
+
 def dotted(node):
     if isinstance(node, ast.Name):
         return node.id
@@ -31,6 +55,61 @@ def dotted(node):
         parent = dotted(node.value)
         return parent + "." + node.attr if parent else ""
     return ""
+
+
+def _parameters(function):
+    """Keyword names a trusted CadQuery callable accepts; None when it cannot be checked
+    (several overloaded call forms, **kwargs, or no introspectable signature)."""
+    if type(function).__module__.startswith("multimethod"):
+        return None
+    try:
+        signature = inspect.signature(function)
+    except (TypeError, ValueError):
+        return None
+    if any(p.kind is p.VAR_KEYWORD for p in signature.parameters.values()):
+        return None
+    return tuple(p.name for p in signature.parameters.values()
+                 if p.name not in {"self", "cls"} and p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY))
+
+
+@lru_cache(maxsize=None)
+def keyword_names(path=None, method=None):
+    """Accepted keyword names for an allowed constructor path or method name."""
+    import cadquery as cq
+    if path is not None:
+        target = cq
+        for part in path.split(".")[1:]:
+            target = getattr(target, part)
+        if path in {"cq.Workplane", "cq.Sketch"}:
+            target = target.__init__
+        return _parameters(target)
+    names = set()
+    for cls, methods in ((cq.Workplane, WORKPLANE_METHODS), (cq.Sketch, SKETCH_METHODS), (cq.Solid, SHAPE_METHODS),
+                         (cq.Shape, SHAPE_METHODS)):
+        if method in methods and hasattr(cls, method):
+            accepted = _parameters(getattr(cls, method))
+            if accepted is None:
+                return None
+            names.update(accepted)
+    return tuple(sorted(names))
+
+
+def _check_keywords(node):
+    if not node.keywords or not isinstance(node.func, ast.Attribute):
+        return
+    path = dotted(node.func)
+    if path in CONSTRUCTORS:
+        label, accepted = path, keyword_names(path=path)
+    elif node.func.attr in METHODS - {"append"} and not path.startswith("math."):
+        label, accepted = "." + node.func.attr, keyword_names(method=node.func.attr)
+    else:
+        return
+    if accepted is None:
+        return
+    unknown = [k.arg for k in node.keywords if k.arg not in accepted]
+    if unknown:
+        raise ValueError(f"{label}() has no keyword argument {unknown[0]!r}. "
+                         f"Valid keywords: {', '.join(accepted) or 'none'}.")
 
 
 def variable(name):
@@ -83,6 +162,7 @@ def validate_script(source: str) -> ast.Module:
                     raise ValueError("Unapproved function call.")
             elif not isinstance(node.func, ast.Attribute):
                 raise ValueError("Only named CAD calls are allowed.")
+            _check_keywords(node)
     if not any(isinstance(n, ast.Assign) and n.targets[0].id == "result" for n in nodes):
         raise ValueError("CAD script must assign its final model to result.")
     return tree

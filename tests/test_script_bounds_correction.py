@@ -214,3 +214,180 @@ def test_prompt_half_ellipse_recipe_hits_exact_section_extents():
     face = Interpreter().run(source)
     box = (face.val() if hasattr(face, "val") else face).BoundingBox()
     assert (box.xmin, box.xmax, box.zmin, box.zmax) == pytest.approx((-20, 20, 0, 15), abs=1e-6)
+
+
+def test_unknown_keyword_names_block_before_confirmation():
+    from sketch_to_cad.script_language import validate_script
+    bad = [
+        ("e = cq.Edge.makeEllipse(5.0, 3.0, center=cq.Vector(0, 0, 0))\nresult = cq.Workplane('XY').box(1, 1, 1)\n",
+         "makeEllipse() has no keyword argument 'center'. Valid keywords: x_radius, y_radius, pnt, dir, xdir"),
+        ("result = cq.Workplane('XY').circle(11.0).extrude(8.0, centered=True)\n",
+         ".extrude() has no keyword argument 'centered'"),
+        ("result = cq.Solid.makeLoft([], smooth=True)\n", "makeLoft() has no keyword argument 'smooth'"),
+    ]
+    for source, message in bad:
+        with pytest.raises(ValueError, match=message.replace("(", r"\(").replace(")", r"\)").replace(".", r"\.")):
+            validate_script(source)
+
+
+def test_valid_keywords_and_overloaded_calls_are_still_accepted():
+    from sketch_to_cad.script_language import validate_script
+    for source in [
+        "result = cq.Workplane('XZ', origin=(0, 1, 0)).moveTo(0, 0).spline([(1.0, 2.0), (3.0, 0.0)], "
+        "tangents=[(0.0, 1.0), (0.0, -1.0)], includeCurrent=True).close().extrude(4.0, both=True)\n",
+        "e = cq.Edge.makeEllipse(5.0, 3.0, pnt=cq.Vector(0, 0, 0), dir=cq.Vector(0, -1, 0), "
+        "xdir=cq.Vector(1, 0, 0), angle1=0.0, angle2=180.0)\nresult = cq.Solid.makeLoft([cq.Wire.assembleEdges([e])], ruled=True)\n",
+        "result = cq.Workplane('XY').sketch().rect(4.0, 2.0, angle=0.0).finalize().extrude(1.0)\n",
+        "result = cq.Workplane('XY').box(4, 4, 4).edges('|Z').fillet(radius=0.5)\n",
+    ]:
+        validate_script(source)
+
+
+def test_saved_founder_style_script_with_guessed_names_now_shows_a_blocker(tmp_path):
+    from sketch_to_cad.review_workflow import create_session, review_session
+    code = ("stations = [[-10.0, 5.0, 3.0], [10.0, 5.0, 3.0]]\nwires = []\nfor i in range(2):\n    st = stations[i]\n"
+            "    e1 = cq.Edge.makeEllipse(st[1], st[2], center=cq.Vector(0, st[0], 0), normal=cq.Vector(0, -1, 0), "
+            "xDir=cq.Vector(1, 0, 0), angle1=0.0, angle2=180.0)\n"
+            "    e2 = cq.Edge.makeLine(cq.Vector(-st[1], st[0], 0), cq.Vector(st[1], st[0], 0))\n"
+            "    wires.append(cq.Wire.assembleEdges([e1, e2]))\nresult = cq.Solid.makeLoft(wires)\n")
+
+    class Provider:
+        def interpret(self, drawing):
+            raw = {"summary": "SIMULATED", "geometry_ir": {"width_mm": 10, "height_mm": 20, "depth_mm": 3,
+                                                          "plan": "test", "code": code},
+                   "evidence": [], "assumptions": [], "questions": []}
+            return normalize_script_response(json.dumps(raw), "SIMULATED")
+
+    drawing = tmp_path / "drawing.png"
+    drawing.write_bytes((Path(__file__).resolve().parents[1] / "examples/drawings/computer_mouse_concept.png").read_bytes())
+    review = create_session(tmp_path / "review.sqlite", drawing, Provider())
+    assert any("no keyword argument 'center'" in b for b in review["blockers"])
+    assert not review["ready_for_confirmation"]
+
+
+def test_prompt_lists_exact_signatures_for_every_allowed_constructor():
+    from sketch_to_cad.script_language import CONSTRUCTORS
+    prompt = script_prompt()
+    assert "cq.Edge.makeEllipse(x_radius, y_radius, pnt, dir, xdir, angle1, angle2, sense)" in prompt
+    assert ".extrude(until, combine, clean, both, taper)" in prompt
+    assert "dir=cq.Vector(0, -1, 0)" in prompt
+    for path in CONSTRUCTORS:
+        assert path + "(" in prompt
+
+
+def _symmetric_spec(code):
+    return parse_spec(json.dumps({"schema_version": "4", "operation": "cad_script", "units": "mm",
+                                  "coordinate_system": "xy_centered_z_positive", "width_mm": 20, "height_mm": 30,
+                                  "depth_mm": 10, "plan": "test", "code": code,
+                                  "shape_checks": {"symmetry_x": True, "sections": []}}))
+
+
+def test_failed_mirror_boolean_is_reported_as_unmeasurable_not_asymmetric(monkeypatch):
+    from sketch_to_cad.script_validation import validate_script_shape
+    shape = cq.Workplane("XY").box(20, 30, 10, centered=(True, True, False)).val()
+    spec = _symmetric_spec("result=cq.Workplane('XY').box(20,30,10,centered=(True,True,False))")
+    monkeypatch.setattr(type(shape), "cut", lambda self, *others, **kw: SimpleNamespace(isValid=lambda: False))
+    with pytest.raises(ValueError, match="could not be measured") as error:
+        validate_script_shape(shape, spec)
+    assert "asymmetric shape" not in str(error.value) and "bounding box" in str(error.value)
+
+
+def test_genuinely_asymmetric_body_still_fails_symmetry():
+    from sketch_to_cad.script_validation import validate_script_shape
+    shape = cq.Workplane("XY").box(20, 30, 10, centered=(True, True, False)).faces(">Z").workplane() \
+        .center(5, 0).hole(3).val()
+    spec = _symmetric_spec("result=cq.Workplane('XY').box(20,30,10,centered=(True,True,False))")
+    with pytest.raises(ValueError, match="asymmetric shape"):
+        validate_script_shape(shape, spec)
+    symmetric = cq.Workplane("XY").box(20, 30, 10, centered=(True, True, False)).faces(">Z").workplane().hole(3).val()
+    assert validate_script_shape(symmetric, spec)["symmetry_x"]["verified"]
+
+
+def test_prompt_forbids_clipping_to_the_envelope():
+    prompt = script_prompt()
+    assert "Do not intersect or cut the body with a bounding box" in prompt and "at least 1 mm apart" in prompt
+
+
+def test_prompt_requires_even_loft_station_spacing():
+    prompt = script_prompt()
+    assert "space ALL loft stations evenly" in prompt and "no gap larger" in prompt
+
+
+def _ellipse_loft(rows):
+    wires = []
+    for y, hw, h in rows:
+        arc = cq.Edge.makeEllipse(hw, h, pnt=cq.Vector(0, y, 0), dir=cq.Vector(0, -1, 0), xdir=cq.Vector(1, 0, 0),
+                                  angle1=0, angle2=180)
+        wires.append(cq.Wire.assembleEdges([arc, cq.Edge.makeLine(cq.Vector(-hw, y, 0), cq.Vector(hw, y, 0))]))
+    return cq.Solid.makeLoft(wires, False)
+
+
+# All stations of live Claude revision 6 (session 49130b1c): the 10 mm rear cap 5 mm from a 35 mm
+# section makes the globally fitted loft fold near Y=-57 (isValid() still passes).
+FOLDED_TAIL = [[-60.0, 5.0, 4.0], [-55.0, 17.5, 19.5], [-48.0, 30.0, 28.0], [-41.0, 31.4, 33.8],
+               [-34.0, 32.0, 37.9], [-27.0, 32.31, 39.48], [-20.0, 32.45, 40.0], [-12.5, 32.5, 39.5],
+               [-5.0, 32.45, 38.0], [3.0, 32.29, 35.8], [11.0, 32.0, 33.3], [19.0, 31.4, 30.3], [27.0, 30.6, 26.8],
+               [35.0, 29.6, 23.0], [42.5, 27.8, 18.7], [50.0, 25.0, 14.0], [55.0, 20.5, 10.0], [60.0, 5.0, 3.0]]
+
+
+def test_folded_loft_is_rejected_with_its_location_and_healthy_loft_passes():
+    from sketch_to_cad.script_validation import check_not_self_intersecting
+    folded = _ellipse_loft(FOLDED_TAIL)
+    assert folded.isValid()  # the basic validity check misses it
+    with pytest.raises(ValueError, match=r"folds or intersects itself near Y=-5[5-8] mm"):
+        check_not_self_intersecting(folded)
+    gradual = [[-60.0, 12.0, 4.0], [-56.0, 24.0, 16.0], [-48.0, 30.0, 28.0], [-35.0, 32.5, 37.0], [-20.0, 32.5, 40.0]]
+    check_not_self_intersecting(_ellipse_loft(gradual))
+
+
+def test_prompt_requires_gradual_section_size_changes():
+    assert "Change section size GRADUALLY" in script_prompt()
+
+
+def _datum_spec(code, **extra):
+    data = {"schema_version": "4", "operation": "cad_script", "units": "mm", "coordinate_system": "xy_centered_z_positive",
+            "width_mm": 40, "height_mm": 20, "depth_mm": 10, "plan": "datum test", "code": code}
+    data.update(extra)
+    return parse_spec(json.dumps(data))
+
+
+# A 40 x 20 x 10 block centred at X=-5 with a through hole on its own centre line (symmetric about X=-5).
+OFFSET_PART = ("result=cq.Workplane('XY').center(-5,0).box(40,20,10,centered=(True,True,False))"
+               ".cut(cq.Workplane('XY').center(-5,0).circle(2).extrude(10))")
+
+
+def test_drawing_datum_is_kept_when_bounding_box_centre_is_declared():
+    from sketch_to_cad.script_validation import validate_script_shape
+    from sketch_to_cad.script_language import Interpreter
+    result = Interpreter().run(OFFSET_PART)
+    shape = result.val() if hasattr(result, 'val') else result
+    with pytest.raises(ValueError, match=r"X actual \[-25.0000, 15.0000\], expected \[-20.0000, 20.0000\]"):
+        validate_script_shape(shape, _datum_spec(OFFSET_PART))
+    report = validate_script_shape(shape, _datum_spec(OFFSET_PART, center_x_mm=-5.0, shape_checks={
+        "symmetry_x": True, "sections": [{"y_mm": 0, "width_mm": 40, "height_mm": 10}]}))
+    assert report["bounds_mm"][0] == pytest.approx((-25, 15)) and report["symmetry_x"]["verified"]
+    assert report["reviewed_sections"][0]["verified"]  # the through hole splits this slice in two
+
+
+def test_old_scripts_default_to_centred_bounds():
+    assert _datum_spec("result=cq.Workplane('XY').box(40,20,10)").center_x_mm == 0.0
+
+
+def test_ai_reply_may_declare_datum_and_null_means_centred():
+    raw = {"summary": "s", "geometry_ir": {"width_mm": 40, "height_mm": 20, "depth_mm": 10, "center_x_mm": -5,
+                                           "center_y_mm": None, "plan": "p", "code": OFFSET_PART},
+           "evidence": [], "assumptions": [], "questions": []}
+    geometry = normalize_script_response(json.dumps(raw), "SIMULATED").geometry_ir
+    assert geometry["center_x_mm"] == -5 and "center_y_mm" not in geometry
+    assert "DATUM" in script_prompt() and "center_x_mm = -5" in script_prompt()
+    assert "center_x_mm" in script_response_schema()["properties"]["geometry_ir"]["properties"]
+
+
+def test_repair_cannot_move_the_reviewed_datum():
+    from sketch_to_cad.gemini_repair import finish_repair_proposal
+    old = {"previous_interpretation": {"geometry_ir": {"width_mm": 40, "height_mm": 20, "depth_mm": 10, "center_x_mm": -5}}}
+    raw = {"summary": "s", "geometry_ir": {"width_mm": 40, "height_mm": 20, "depth_mm": 10, "center_x_mm": 0,
+                                           "plan": "p", "code": OFFSET_PART},
+           "evidence": [], "assumptions": [], "questions": []}
+    with pytest.raises(ValueError, match="moved the confirmed bounding-box centre X from -5 mm to 0 mm"):
+        finish_repair_proposal(normalize_script_response(json.dumps(raw), "SIMULATED"), old, "x:y")

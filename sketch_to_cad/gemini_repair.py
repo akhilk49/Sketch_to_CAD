@@ -1,4 +1,4 @@
-"""One explicitly consented Gemini repair using source + script + real CAD feedback."""
+"""One explicitly consented AI repair (Gemini or Claude) using source + script + real CAD feedback."""
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -37,14 +37,9 @@ def _shape_check_difference(old, new):
     return "; ".join(notes) or "check values changed"
 
 
-class GeminiRepairProvider(GeminiScriptProvider):
-    def __init__(self, *, context, model_views=None, **kwargs):
-        super().__init__(**kwargs)
-        self.context = context
-        self.model_views = model_views
-
-    def request_prompt(self):
-        return script_prompt()+"""
+def repair_prompt(context):
+    """Provider-neutral repair instructions plus the bound review context."""
+    return script_prompt()+"""
 REPAIR TASK: the first image is the SOURCE DRAWING, the authoritative visual reference.
 If a second image is present, it is ACTUAL PREVIOUS CAD, NOT the target. Compare its
 top/front/side silhouettes and isometric detail with the source. Identify mismatches
@@ -65,7 +60,56 @@ curvature must remain explicit design assumptions. Ask if the drawing is insuffi
 Any prior human-authored script is labeled in context; reusing it cannot demonstrate
 autonomous reconstruction from the drawing. No code executes before fresh user consent.
 CONTEXT DATA:
-""" + canonical(self.context)
+""" + canonical(context)
+
+
+def finish_repair_proposal(proposal, context, provider_label):
+    """Enforce the immutable reviewed contract on any provider's repair proposal."""
+    old = context["previous_interpretation"]["geometry_ir"]
+    new = proposal.geometry_ir
+    labels = {"width_mm": "overall X width", "height_mm": "overall Y length", "depth_mm": "overall Z height"}
+    for name in ("width_mm","height_mm","depth_mm"):
+        if old.get(name) is not None and new.get(name) != old[name]:
+            value = new.get(name)
+            shown = f"{value:g} mm" if isinstance(value, (int, float)) and not isinstance(value, bool) else "a missing/non-numeric value"
+            raise ProposalRejected(f"the repair changed the confirmed {labels[name]} from {old[name]:g} mm to {shown}. "
+                                   "Repairs must keep reviewed overall dimensions; correct them yourself first if they are wrong.")
+    for name, label in (("center_x_mm", "bounding-box centre X"), ("center_y_mm", "bounding-box centre Y")):
+        before, after = old.get(name) or 0, new.get(name) or 0
+        if before != after:
+            raise ProposalRejected(f"the repair moved the confirmed {label} from {before:g} mm to {after:g} mm. "
+                                   "Repairs must keep the reviewed datum; correct it yourself first if it is wrong.")
+    if old.get("shape_checks") is not None:
+        if new.get("shape_checks") not in (None,old["shape_checks"]):
+            raise ProposalRejected("the repair changed the confirmed shape checks ("
+                                   + _shape_check_difference(old["shape_checks"], new.get("shape_checks")) + "). "
+                                   "Repairs must keep reviewed shape checks.")
+        new["shape_checks"] = old["shape_checks"]
+    proposal.provider = provider_label
+    summary = proposal.summary.removeprefix("AI REPAIR PROPOSAL:").strip()
+    proposal.summary = "AI REPAIR PROPOSAL: " + summary[:1900]
+    proposal.evidence.append(Evidence(source="cad_validation",field_pointer="/code",
+        description="Repair context bound to prior revision/digest, source image and actual CAD/error evidence. No geometry was executed or approved by this request."))
+    return proposal
+
+
+class GeminiRepairProvider(GeminiScriptProvider):
+    def __init__(self, *, context, model_views=None, **kwargs):
+        super().__init__(**kwargs)
+        self.context = context
+        self.model_views = model_views
+
+    def request_prompt(self):
+        return repair_prompt(self.context)
+
+    def thinking_config(self):
+        # Live repairs either finished in about 40-60 s or were still thinking at the
+        # 240 s deadline. Repairs are targeted fixes, so ask Gemini 3 models for low
+        # thinking. Older models do not accept thinking_level; keep their default.
+        from google.genai import types
+        if str(self.model).startswith("gemini-3"):
+            return types.ThinkingConfig(thinking_level=types.ThinkingLevel.LOW)
+        return None
 
     def request_contents(self, content, mime):
         from google.genai import types
@@ -75,28 +119,8 @@ CONTEXT DATA:
         return parts+[self.request_prompt()]
 
     def normalize(self, text):
-        proposal = normalize_script_response(text,self.model)
-        old = self.context["previous_interpretation"]["geometry_ir"]
-        new = proposal.geometry_ir
-        labels = {"width_mm": "overall X width", "height_mm": "overall Y length", "depth_mm": "overall Z height"}
-        for name in ("width_mm","height_mm","depth_mm"):
-            if old.get(name) is not None and new.get(name) != old[name]:
-                value = new.get(name)
-                shown = f"{value:g} mm" if isinstance(value, (int, float)) and not isinstance(value, bool) else "a missing/non-numeric value"
-                raise ProposalRejected(f"the repair changed the confirmed {labels[name]} from {old[name]:g} mm to {shown}. "
-                                       "Repairs must keep reviewed overall dimensions; correct them yourself first if they are wrong.")
-        if old.get("shape_checks") is not None:
-            if new.get("shape_checks") not in (None,old["shape_checks"]):
-                raise ProposalRejected("the repair changed the confirmed shape checks ("
-                                       + _shape_check_difference(old["shape_checks"], new.get("shape_checks")) + "). "
-                                       "Repairs must keep reviewed shape checks.")
-            new["shape_checks"] = old["shape_checks"]
-        proposal.provider = f"gemini-script-repair:{self.model}"
-        summary = proposal.summary.removeprefix("AI REPAIR PROPOSAL:").strip()
-        proposal.summary = "AI REPAIR PROPOSAL: " + summary[:1900]
-        proposal.evidence.append(Evidence(source="cad_validation",field_pointer="/code",
-            description="Repair context bound to prior revision/digest, source image and actual CAD/error evidence. No geometry was executed or approved by this request."))
-        return proposal
+        return finish_repair_proposal(normalize_script_response(text,self.model), self.context,
+                                      f"gemini-script-repair:{self.model}")
 
 
 def _tables(connection):
@@ -163,28 +187,36 @@ def _context(path, review, feedback):
     return context,None
 
 
+def repair_provider_for(review):
+    """A session is repaired by the same AI provider family that proposed it."""
+    if str(review['interpretation'].get('provider','')).startswith('claude-script'):
+        from .claude_provider import ClaudeRepairProvider
+        return ClaudeRepairProvider
+    return GeminiRepairProvider
+
+
 def repair_session(path, expected_revision, expected_digest, feedback, *, allow_api=False,
-                   provider_factory=GeminiRepairProvider):
-    if not allow_api:raise ValueError("Explicit consent to one Gemini repair request is required.")
+                   provider_factory=None):
+    if not allow_api:raise ValueError("Explicit consent to one AI repair request is required.")
     if not isinstance(feedback,str) or not feedback.strip() or len(feedback)>2000:
         raise ValueError("Describe the problem in 1–2000 characters.")
     review=review_session(path)
     if review['revision']!=expected_revision or review['digest']!=expected_digest:
         raise ValueError("Review changed; reload before requesting a repair.")
     if review['interpretation']['geometry_ir'].get('schema_version')!='4':
-        raise ValueError("Gemini repair is available for experimental CAD script sessions only.")
+        raise ValueError("AI repair is available for experimental CAD script sessions only.")
     drawing=read_drawing(Path(review['source_drawing']['path']))
     if drawing.sha256!=review['source_drawing']['sha256']:raise ValueError("Source drawing changed; create a fresh session.")
     if repair_status(path)['attempts_used']>=MAX_REPAIR_REQUESTS:
         raise ValueError("Repair request limit reached (3 per session). No API request was made.")
     context,views=_context(path,review,feedback.strip())
-    provider=provider_factory(allow_api=True,context=context,model_views=views)
+    provider=(provider_factory or repair_provider_for(review))(allow_api=True,context=context,model_views=views)
     with connect(path) as connection:
         connection.execute('BEGIN IMMEDIATE')
         _tables(connection)
         for pending in connection.execute("SELECT attempt_id,recorded_at FROM ai_repair_attempts WHERE status='requesting'").fetchall():
             age=(datetime.now(timezone.utc)-datetime.fromisoformat(pending['recorded_at'])).total_seconds()
-            if age<=STALE_RESERVATION_SECONDS:raise ValueError("A Gemini repair request is already running for this session.")
+            if age<=STALE_RESERVATION_SECONDS:raise ValueError("An AI repair request is already running for this session.")
             connection.execute("UPDATE ai_repair_attempts SET status='interrupted' WHERE attempt_id=?",(pending['attempt_id'],))
         if connection.execute('SELECT count(*) FROM ai_repair_attempts WHERE status!=?',(NOT_COUNTED,)).fetchone()[0]>=MAX_REPAIR_REQUESTS:
             raise ValueError("Repair request limit reached. No API request was made.")
@@ -204,8 +236,12 @@ def repair_session(path, expected_revision, expected_digest, feedback, *, allow_
             connection.execute("UPDATE ai_repair_attempts SET status=?,metrics_json=? WHERE attempt_id=?",
                                (NOT_COUNTED if busy else 'failed_or_stale',canonical(metrics),attempt_id))
         if busy:
-            raise ValueError(f"{error} Google refused the request because it was busy, so this attempt does not "
-                             "count toward the repair limit. Try again later.") from None
+            name=getattr(provider,'provider_name','The AI provider')
+            reason = (f"{name} refused the request because a usage quota or rate limit was reached (see the wait time "
+                      "above)" if metrics.get('http_status') == 429 else
+                      f"{name} refused the request because it was busy")
+            raise ValueError(f"{error} {reason}, so this attempt does not count toward the repair limit. "
+                             "Try again later.") from None
         raise
     with connect(path) as connection:
         connection.execute("UPDATE ai_repair_attempts SET status='proposed',result_revision=?,metrics_json=? WHERE attempt_id=?",(next_review['revision'],canonical(getattr(provider,'last_request_metrics',{})),attempt_id))

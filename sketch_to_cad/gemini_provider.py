@@ -37,23 +37,48 @@ def rejection_reason(error: Exception) -> str | None:
     return None
 
 
+SETTING_KEYS = ("GEMINI_API_KEY", "GEMINI_MODEL", "ANTHROPIC_API_KEY", "CLAUDE_MODEL")
+
+
 def settings() -> dict[str, str]:
     values = {}
     env_file = ROOT / ".env"
     if env_file.is_file():
         for line in env_file.read_text(encoding="utf-8").splitlines():
             key, sep, value = line.partition("=")
-            if sep and key.strip() in {"GEMINI_API_KEY", "GEMINI_MODEL"}:
+            if sep and key.strip() in SETTING_KEYS:
                 values[key.strip()] = value.strip().strip('"').strip("'")
-    for key in ("GEMINI_API_KEY", "GEMINI_MODEL"):
+    for key in SETTING_KEYS:
         if os.environ.get(key):
             values[key] = os.environ[key]
     return values
 
 
+def read_verified_image(drawing: DrawingSource) -> tuple[bytes, str]:
+    """Return the exact reviewed drawing bytes and MIME type, or refuse before any upload."""
+    from PIL import Image
+    import io
+    content = drawing.path.read_bytes()
+    if hashlib.sha256(content).hexdigest() != drawing.sha256:
+        raise ValueError("Drawing changed before upload; please select it again.")
+    try:
+        with Image.open(io.BytesIO(content)) as image:
+            if image.format not in {"PNG", "JPEG"} or image.width*image.height > 25_000_000:
+                raise ValueError("Use a PNG/JPG image of at most 25 million pixels.")
+            mime = "image/png" if image.format == "PNG" else "image/jpeg"
+            image.verify()
+    except (OSError, ValueError, Image.DecompressionBombError):
+        raise ValueError("Use a valid PNG/JPG image of at most 25 million pixels. No image was uploaded.") from None
+    return content, mime
+
+
 def safe_api_error(error: Exception, api_key: str) -> str:
     """Keep Google's error explanation; never stringify headers or response objects."""
     from google.genai.errors import APIError
+    import httpx
+    if isinstance(error, (httpx.TimeoutException, TimeoutError)):
+        return (f"Google did not answer within {REQUEST_TIMEOUT_SECONDS} seconds, so the request was abandoned. "
+                "It may still have used tokens. No geometry generated; no mock fallback was used.")
     code = getattr(error, "code", None)
     status = code if isinstance(code, int) else "unavailable"
     detail = ""
@@ -150,12 +175,18 @@ def normalize_response(text: str, model: str) -> Interpretation:
 
 
 class GeminiProvider:
+    provider_name = "Google"
+
     def request_contents(self, content, mime):
         from google.genai import types
         return [types.Part.from_bytes(data=content, mime_type=mime), self.request_prompt()]
 
     def request_prompt(self):
         return PROMPT
+
+    def thinking_config(self):
+        """Optional types.ThinkingConfig; None keeps Google's default thinking."""
+        return None
 
     def request_schema(self):
         return response_schema()
@@ -178,19 +209,7 @@ class GeminiProvider:
     def interpret(self, drawing: DrawingSource) -> Interpretation:
         from google import genai
         from google.genai import types
-        from PIL import Image
-        import io
-        content = drawing.path.read_bytes()
-        if hashlib.sha256(content).hexdigest() != drawing.sha256:
-            raise ValueError("Drawing changed before upload; please select it again.")
-        try:
-            with Image.open(io.BytesIO(content)) as image:
-                if image.format not in {"PNG", "JPEG"} or image.width*image.height > 25_000_000:
-                    raise ValueError("Use a PNG/JPG image of at most 25 million pixels.")
-                mime = "image/png" if image.format == "PNG" else "image/jpeg"
-                image.verify()
-        except (OSError, ValueError, Image.DecompressionBombError):
-            raise ValueError("Use a valid PNG/JPG image of at most 25 million pixels. No image was uploaded.") from None
+        content, mime = read_verified_image(drawing)
         factory = self.client_factory or genai.Client
         request_schema=self.request_schema()
         fingerprints={"prompt_sha256":hashlib.sha256(self.request_prompt().encode()).hexdigest(),
@@ -203,7 +222,8 @@ class GeminiProvider:
                     model=self.model,
                     contents=self.request_contents(content, mime),
                     config=types.GenerateContentConfig(response_mime_type="application/json",
-                                                       response_json_schema=request_schema, max_output_tokens=MAX_OUTPUT_TOKENS))
+                                                       response_json_schema=request_schema, max_output_tokens=MAX_OUTPUT_TOKENS,
+                                                       thinking_config=self.thinking_config()))
         except Exception as error:
             code = getattr(error, "code", None)
             busy = isinstance(code, int) and code in PROVIDER_BUSY_CODES
