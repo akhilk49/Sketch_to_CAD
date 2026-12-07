@@ -1,4 +1,6 @@
 """Loopback-only showcase UI, Gemini interpretation and guarded local CAD exports."""
+import io
+import json
 from pathlib import Path
 import re
 import secrets
@@ -8,7 +10,7 @@ import uuid
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .gemini_provider import DEFAULT_MODEL, GeminiProvider, ROOT, settings
@@ -16,6 +18,7 @@ from .interpretation import MockProvider
 from .loft_proposal import MouseLoftProposal
 from .gemini_script_provider import GeminiScriptProvider
 from .claude_provider import DEFAULT_CLAUDE_MODEL, ClaudeScriptProvider
+from .sketch_measure import MeasureRequest, measure_drawing
 from .review_workflow import confirm_session, create_session, generate_session, review_session, revise_session
 
 
@@ -39,6 +42,45 @@ class RepairRequest(BaseModel):
     digest: str = Field(pattern=r'^[0-9a-f]{64}$')
     feedback: str = Field(min_length=1,max_length=2000)
     allow_api: Literal[True]
+
+
+def read_upload(file, use_sample):
+    """Uploaded or sample drawing bytes and suffix, size/type checked (pixels are checked when decoded)."""
+    if file is not None:
+        suffix = Path(file.filename or "").suffix.lower()
+        if suffix not in {".png", ".jpg", ".jpeg"}:
+            raise ValueError("Upload a PNG/JPG drawing.")
+        content = file.file.read(10*1024*1024 + 1)
+    elif use_sample:
+        suffix = ".png"
+        content = (ROOT / "examples/drawings/mock_enclosure.png").read_bytes()
+    else:
+        raise ValueError("Select a drawing or use the sample drawing first.")
+    if not content or len(content) > 10*1024*1024:
+        raise ValueError("Drawing must be nonempty and at most 10 MiB.")
+    return content, suffix
+
+
+def run_measurement(content: bytes, request_json: str):
+    """Validate the user's clicks and measure the drawing locally (no AI, deterministic)."""
+    from PIL import Image
+    if len(request_json) > 20_000:
+        raise ValueError("Measuring request too large.")
+    try:
+        request = MeasureRequest.model_validate_json(request_json)
+    except ValidationError as error:  # field names and limits only, never drawing content
+        first = error.errors()[0]
+        where = ".".join(str(part) for part in first["loc"]) or "request"
+        message = first["msg"].removeprefix("Value error, ")
+        raise ValueError(f"Measuring input is incomplete or invalid ({where}): {message}"[:300]) from None
+    try:
+        with Image.open(io.BytesIO(content)) as image:
+            if image.format not in {"PNG", "JPEG"} or image.width * image.height > 25_000_000:
+                raise ValueError("Use a PNG/JPG image of at most 25 million pixels.")
+            image.load()
+            return request, measure_drawing(image, request)
+    except (OSError, Image.DecompressionBombError):
+        raise ValueError("Use a valid PNG/JPG image of at most 25 million pixels.") from None
 
 
 def create_app(storage: Path | None = None) -> FastAPI:
@@ -100,32 +142,37 @@ def create_app(storage: Path | None = None) -> FastAPI:
     def sample():
         return FileResponse(ROOT / "examples/drawings/mock_enclosure.png")
 
+    @app.post("/api/measure")
+    def measure(file: UploadFile | None = File(default=None), use_sample: bool = Form(False),
+                request: str = Form(...)):
+        """Local, free: scale from one known dimension and measure the boxed views. No AI request."""
+        content, _ = read_upload(file, use_sample)
+        return run_measurement(content, request)[1]
+
     @app.post("/api/interpret")
     def interpret(file: UploadFile | None = File(default=None), mode: str = Form("gemini"),
-                  use_sample: bool = Form(False), allow_api: bool = Form(False)):
+                  use_sample: bool = Form(False), allow_api: bool = Form(False), measurements: str = Form("")):
         if mode not in {"gemini", "gemini_script", "claude_script", "mock", "missing_depth"}:
             raise ValueError("Choose Gemini, Claude or an explicitly labeled mock mode.")
-        provider = (ClaudeScriptProvider(allow_api=allow_api) if mode == "claude_script" else
-                    GeminiScriptProvider(allow_api=allow_api) if mode == "gemini_script" else
+        content, suffix = read_upload(file, use_sample)
+        measured = None
+        if measurements:
+            if mode not in {"gemini_script", "claude_script"}:
+                raise ValueError("Sketch measurements are used only by the AI scripting modes.")
+            # Recomputed here from the exact uploaded bytes; numbers sent by the browser are never trusted.
+            measure_request, measured = run_measurement(content, measurements)
+        provider = (ClaudeScriptProvider(allow_api=allow_api, measurements=measured) if mode == "claude_script" else
+                    GeminiScriptProvider(allow_api=allow_api, measurements=measured) if mode == "gemini_script" else
                     GeminiProvider(allow_api=allow_api) if mode == "gemini" else
                     MockProvider("missing_depth" if mode == "missing_depth" else "enclosure"))
-        if file is not None:
-            suffix = Path(file.filename or "").suffix.lower()
-            if suffix not in {".png", ".jpg", ".jpeg"}:
-                raise ValueError("Upload a PNG/JPG drawing.")
-            content = file.file.read(10*1024*1024 + 1)
-        elif use_sample:
-            suffix = ".png"
-            content = (ROOT / "examples/drawings/mock_enclosure.png").read_bytes()
-        else:
-            raise ValueError("Select a drawing or use the sample drawing first.")
-        if not content or len(content) > 10*1024*1024:
-            raise ValueError("Drawing must be nonempty and at most 10 MiB.")
         session_id = uuid.uuid4().hex
         folder = storage / session_id
         folder.mkdir(parents=True)
         drawing = folder / ("drawing" + suffix)
         drawing.write_bytes(content)
+        if measured:
+            (folder / "sketch_measurement.json").write_text(json.dumps(
+                {"request": measure_request.model_dump(mode="json"), "result": measured}, indent=2), encoding="utf-8")
         review = create_session(folder / "review.sqlite", drawing, provider)
         return {"session_id": session_id, "review": review}
 

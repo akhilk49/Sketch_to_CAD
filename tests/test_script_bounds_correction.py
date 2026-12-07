@@ -182,7 +182,10 @@ def test_correction_of_identically_saved_bad_code_needs_fresh_consent(tmp_path):
 def test_prompt_states_orientation_construction_and_check_placement_rules():
     from sketch_to_cad.gemini_repair import GeminiRepairProvider
     prompt = script_prompt()
-    assert "front MUST be at +Y" in prompt and "scroll wheel and buttons" in prompt
+    assert "FRONT end MUST" in prompt and "be at +Y" in prompt and "scroll wheel and buttons" in prompt
+    # Labelled orthographic views use drafting directions (rough-benchmark orientation losses, 3 Dec 2026).
+    assert "FRONT is\nseen from -Y" in prompt and "TOP is seen\nfrom +Z" in prompt and "RIGHT SIDE is seen from\n+X" in prompt
+    assert "never swap X and Y" in prompt and "Never mirror or\nrotate a view" in prompt
     assert "for y, w, h in rows" in prompt and "len() is not available" in prompt
     assert "cq.Edge.makeEllipse" in prompt and "overshoots" in prompt
     assert "measure the FINAL solid" in prompt and "outside every feature's Y extent" in prompt

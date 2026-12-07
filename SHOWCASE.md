@@ -58,6 +58,17 @@ Paste the key when asked (it stays hidden), then press Enter. It is saved as `AN
 
 **Cost.** The Claude API has no free tier; requests are paid from prepaid credit. As of 1 December 2026 Opus 5.5 costs $4 / $20 per million input/output tokens. Based on token counts from our Gemini runs, expect roughly $0.20–0.35 per Analyze or repair on Opus 5.5, or about half that on Sonnet 5.5. These are estimates, not measurements. Set a spend limit at platform.claude.com → Settings → Spend limits.
 
+## Measuring a rough sketch (optional, free)
+
+For sketches with few dimensions. Choose a drawing, pick **Gemini** or **Claude · experimental CAD scripting**, and a box *Rough sketch? Measure it first* appears. Click **Open measuring tool**:
+
+1. **1 · Known size** is selected. Click the two ends of one size you know, ideally the longest (the ends of its dimension or extension lines). Nearly level or upright lines snap straight; hold Alt for a slanted one. Type the value in *Known size, mm* and, optionally, what it is (e.g. "overall width").
+2. Click **Front**, **Right side**, **Left side** or **Top** and drag a box around just that view. Dimension lines and text should cross the box edge rather than sit wholly inside it. Box as many views as the drawing has.
+3. Click **Measure**. The app measures each outline on this computer (no AI request, no cost) and shows overall sizes. Expected: within about 1 mm on a clear drawing if your clicks are on the line ends; a short known size makes every value less reliable and the panel warns about it. The magnifier on the right helps place clicks.
+4. Click **Use these measurements**, then tick the consent box and **Analyze drawing** as usual.
+
+The server re-measures from the exact uploaded drawing (it never trusts numbers sent by the browser) and adds a "scaled from sketch" table to the AI prompt: the known size is exact, everything else is approximate, printed dimensions win, and only outer outlines are measured (no holes or hidden features). The measuring step appears in the review's *Evidence* list (source `sketch_measurement`) and is saved as `sketch_measurement.json` in the session folder. Measurements belong to one drawing: choosing another drawing removes them. Mouse-only; there is no keyboard way to place points yet.
+
 ## Offline rehearsal
 
 Choose **Mock · enclosure preset** or **Mock · missing-depth exercise**. These modes use predetermined dimensions, require no API key, make no network inference requests and are clearly labeled in the proposal. The missing-depth mode deliberately omits the overall depth even though the fixture drawing labels it. Enter 25 in Depth, provide an answer note, save, confirm and generate to rehearse corrections.

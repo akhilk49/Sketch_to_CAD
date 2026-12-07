@@ -15,7 +15,8 @@ import time
 
 from .gemini_provider import (MAX_OUTPUT_TOKENS, REQUEST_TIMEOUT_SECONDS, ProposalRejected, read_verified_image,
                               rejection_reason, settings)
-from .gemini_script_provider import normalize_script_response, script_prompt, script_response_schema
+from .gemini_script_provider import (add_measurement_evidence, measured_prompt, normalize_script_response,
+                                     script_response_schema)
 from .interpretation import DrawingSource, Interpretation
 
 DEFAULT_CLAUDE_MODEL = "claude-opus-5-5"
@@ -71,9 +72,10 @@ class ClaudeScriptProvider:
     provider_name = "Anthropic"
     label = "claude-script"
 
-    def __init__(self, *, allow_api: bool = False, model: str | None = None, client_factory=None):
+    def __init__(self, *, allow_api: bool = False, model: str | None = None, client_factory=None, measurements=None):
         if not allow_api:
             raise ValueError("Explicit consent to upload this drawing and make a billable Claude request is required.")
+        self.measurements = measurements  # optional result of sketch_measure.measure_drawing
         config = settings()
         self.api_key = config.get("ANTHROPIC_API_KEY", "")
         if not self.api_key:
@@ -85,7 +87,7 @@ class ClaudeScriptProvider:
         self.last_request_metrics = {}
 
     def request_prompt(self):
-        return script_prompt()
+        return measured_prompt(self.measurements)
 
     def request_schema(self):
         return claude_schema(script_response_schema())
@@ -97,7 +99,8 @@ class ClaudeScriptProvider:
         return []
 
     def normalize(self, text):
-        return normalize_script_response(text, self.model, provider_prefix=self.label, evidence_source="claude_vision")
+        proposal = normalize_script_response(text, self.model, provider_prefix=self.label, evidence_source="claude_vision")
+        return add_measurement_evidence(proposal, self.measurements)
 
     def request_content(self, content, mime):
         blocks = [{"type": "image", "source": {"type": "base64", "media_type": mime,

@@ -8,7 +8,7 @@ let repairUsed=0,repairLimit=3;
 const status = (text, error=false) => {$('status').textContent=text; $('status').classList.toggle('error',error);};
 function buttons(){
   $('analyze').disabled=busy;
-  for(const id of ['repair-feedback','repair-consent','mouse-drawing','cad-code','mouse-loft','sample','drawing','mode','api-consent','accept','ir'])$(id).disabled=busy;
+  for(const id of ['measure-open','measure-clear','repair-feedback','repair-consent','mouse-drawing','cad-code','mouse-loft','sample','drawing','mode','api-consent','accept','ir'])$(id).disabled=busy;
   for(const input of document.querySelectorAll('#base-fields input, #questions input'))input.disabled=busy;
   $('save').disabled=busy || !review || !dirty;
   $('confirm').disabled=busy || !review?.ready_for_confirmation || dirty || !$('accept').checked;
@@ -29,19 +29,20 @@ async function run(message, action){
 function markDirty(){dirty=true;$('accept').checked=false;buttons();status('Corrections pending. Save as a new revision, then review and confirm again.');}
 function clearModel(){if(object){scene.remove(object);object.geometry.dispose();object.material.dispose();object=null;}$('empty-view').hidden=false;$('downloads').hidden=true;$('dimensions').textContent='—';$('volume').textContent='—';$('validity').textContent='Not generated';$('model-state').textContent='Awaiting confirmed geometry';}
 function rememberSession(){const url=new URL(location.href);if(sessionId)url.searchParams.set('session',sessionId);else url.searchParams.delete('session');history.replaceState(null,'',url);}
-function clearSession(){sessionId=null;repairUsed=0;repairLimit=3;rememberSession();review=null;dirty=false;$('review-content').hidden=true;$('review-empty').hidden=false;$('revision').textContent='No proposal';$('step2').classList.remove('active');$('step3').classList.remove('active');clearModel();buttons();}
-function showSource(url,name){$('source-image').src=url;$('source-name').textContent=name;$('source-preview').hidden=false;}
+function clearSession(){sessionId=null;queueMicrotask(()=>updateMeasureBox());repairUsed=0;repairLimit=3;rememberSession();review=null;dirty=false;$('review-content').hidden=true;$('review-empty').hidden=false;$('revision').textContent='No proposal';$('step2').classList.remove('active');$('step3').classList.remove('active');clearModel();buttons();}
+function showSource(url,name){$('source-image').src=url;$('source-name').textContent=name;$('source-preview').hidden=false;resetMeasure();}
 $('drawing').addEventListener('change',()=>{selectedFile=$('drawing').files[0];sampleSelected=false;clearSession();if(selectedFile)showSource(URL.createObjectURL(selectedFile),selectedFile.name);});
 $('sample').onclick=()=>{selectedFile=null;sampleSelected=true;$('drawing').value='';clearSession();showSource('/api/sample','Sample · dimensioned enclosure drawing');status('Sample selected. Choose Gemini for actual image interpretation or a clearly labeled mock preset.');};
 const AI_MODES=['gemini','gemini_script','claude_script'];
-$('mode').onchange=()=>{const mode=$('mode').value,mock=!AI_MODES.includes(mode);$('consent-row').hidden=mock;$('consent-vendor').textContent=mode==='claude_script'?'Anthropic (Claude)':'Google';$('mode-note').textContent=mock?'Preset data only. This mode does not read drawing pixels or make an API call.':mode==='claude_script'?'Experimental: Anthropic Claude proposes a CAD script and design assumptions. Your image is sent to Anthropic only when you analyze it; each request is billed to your Claude credit. Review and confirm before isolated generation.':mode==='gemini_script'?'Experimental: Google proposes a CAD script and design assumptions. Review and confirm before isolated generation.':'Your image is sent to Google only when you analyze it.';$('api-consent').checked=false;};
+$('mode').onchange=()=>{const mode=$('mode').value,mock=!AI_MODES.includes(mode);$('consent-row').hidden=mock;$('consent-vendor').textContent=mode==='claude_script'?'Anthropic (Claude)':'Google';$('mode-note').textContent=mock?'Preset data only. This mode does not read drawing pixels or make an API call.':mode==='claude_script'?'Experimental: Anthropic Claude proposes a CAD script and design assumptions. Your image is sent to Anthropic only when you analyze it; each request is billed to your Claude credit. Review and confirm before isolated generation.':mode==='gemini_script'?'Experimental: Google proposes a CAD script and design assumptions. Review and confirm before isolated generation.':'Your image is sent to Google only when you analyze it.';$('api-consent').checked=false;updateMeasureBox();};
 $('analyze').onclick=()=>run('Interpreting drawing… AI requests can take up to 4 minutes.',async()=>{
   if(!selectedFile&&!sampleSelected)throw new Error('Choose a drawing or load the sample first.');
   const mode=$('mode').value;
   if(AI_MODES.includes(mode)&&!$('api-consent').checked)throw new Error('Accept the drawing upload and API request notice before analyzing.');
   const form=new FormData();form.set('mode',mode);form.set('use_sample',sampleSelected?'true':'false');form.set('allow_api',$('api-consent').checked?'true':'false');if(selectedFile)form.set('file',selectedFile);
+  if(measureRequest&&SCRIPT_MODES.includes(mode))form.set('measurements',JSON.stringify(measureRequest));
   const data=await request('/api/interpret',{method:'POST',body:form});
-  clearModel();$('step3').classList.remove('active');sessionId=data.session_id;renderReview(data.review);$('api-consent').checked=false;$('step2').classList.add('active');status('Interpretation ready. Review dimensions, questions and assumptions before confirming.');
+  clearModel();$('step3').classList.remove('active');sessionId=data.session_id;renderReview(data.review);$('api-consent').checked=false;resetMeasure();$('step2').classList.add('active');status('Interpretation ready. Review dimensions, questions and assumptions before confirming.');
 });
 function textList(target,entries){target.replaceChildren();for(const text of entries){const p=document.createElement('p');p.textContent=text;target.append(p);}}
 function showRepairCounts(counts){
@@ -140,6 +141,97 @@ $('generate').onclick=()=>run('Building solid, validating features, checking STE
   $('download-views').href=prefix+'/model_views.png';$('download-views').hidden=!data.report.model_views;
   $('downloads').hidden=false;$('step3').classList.add('active');status('CAD geometry/export checks passed. Compare the actual model with the drawing; these checks do not establish visual resemblance.');
 });
+// ---- Measuring tool: one known size + a box per view, measured locally by /api/measure (no AI). ----
+const VIEW_NAMES={front:'Front',right_side:'Right side',left_side:'Left side',top:'Top'};
+const VIEW_COLORS={front:'#7b5cff',right_side:'#0a9e6e',left_side:'#d17a00',top:'#d6336c'};
+let measureRequest=null,measureResult=null;           // accepted measurements sent with Analyze
+let mImage=null,mScale=1,mTool='known',mKnown=[],mBoxes={},mDrag=null,mResult=null;
+const SCRIPT_MODES=['gemini_script','claude_script'];
+function measureSource(form){if(selectedFile)form.set('file',selectedFile);form.set('use_sample',sampleSelected?'true':'false');}
+function updateMeasureBox(){
+  const show=SCRIPT_MODES.includes($('mode').value)&&(selectedFile||sampleSelected)&&!sessionId;
+  $('measure-box').hidden=!show;
+  $('measure-summary').hidden=!measureRequest;$('measure-clear').hidden=!measureRequest;
+  $('measure-open').textContent=measureRequest?'Edit measurements':'Open measuring tool';
+  if(measureResult)$('measure-summary').textContent=`Using: ${measureRequest.known_mm} mm known size · `+Object.entries(measureResult.views).map(([v,m])=>`${VIEW_NAMES[v]} ${m.width_mm} × ${m.height_mm} mm`).join(' · ');
+}
+function resetMeasure(){measureRequest=null;measureResult=null;mKnown=[];mBoxes={};mResult=null;$('known-mm').value='';$('known-label').value='';updateMeasureBox();}
+function mHelp(){
+  const text={known:'Click the two ends of ONE size you know, ideally the longest (click the ends of its dimension or extension lines). Type its value above. Hold Alt for a slanted line; otherwise nearly level/upright lines snap straight.',
+    view:`Drag a box around the ${VIEW_NAMES[mTool]?.toLowerCase()} view only. Dimension lines and text should cross the box edge, not sit fully inside it. Drag again to replace it.`};
+  $('measure-help').textContent=mTool==='known'?text.known:text.view;
+  for(const b of document.querySelectorAll('.tool')){b.classList.toggle('active',b.dataset.tool===mTool);b.classList.toggle('done',b.dataset.tool==='known'?mKnown.length===2:!!mBoxes[b.dataset.tool]);}
+}
+function mDraw(){
+  const c=$('measure-canvas'),g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);g.drawImage(mImage,0,0,c.width,c.height);
+  g.lineWidth=2;g.font='600 14px Segoe UI, Arial';
+  for(const [view,b] of Object.entries(mBoxes)){g.strokeStyle=g.fillStyle=VIEW_COLORS[view];g.setLineDash([6,4]);g.strokeRect(b[0]*mScale,b[1]*mScale,(b[2]-b[0])*mScale,(b[3]-b[1])*mScale);g.setLineDash([]);g.fillText(VIEW_NAMES[view],b[0]*mScale+4,b[1]*mScale-6);}
+  if(mDrag){const [x0,y0,x1,y1]=mDrag.box;g.strokeStyle=VIEW_COLORS[mTool];g.strokeRect(x0*mScale,y0*mScale,(x1-x0)*mScale,(y1-y0)*mScale);}
+  if(mKnown.length){g.strokeStyle=g.fillStyle='#e8590c';const [a,b]=[mKnown[0],mKnown[1]||mKnown[0]];g.beginPath();g.moveTo(a[0]*mScale,a[1]*mScale);g.lineTo(b[0]*mScale,b[1]*mScale);g.stroke();
+    for(const p of mKnown){g.beginPath();g.arc(p[0]*mScale,p[1]*mScale,4,0,7);g.fill();}
+    if(mKnown.length===2){const v=$('known-mm').value;g.fillText(`${v||'?'} mm`,(a[0]+b[0])/2*mScale+6,(a[1]+b[1])/2*mScale-6);}}
+}
+function mPoint(event){const r=$('measure-canvas').getBoundingClientRect(),c=$('measure-canvas');
+  const x=(event.clientX-r.left)*(c.width/r.width)/mScale,y=(event.clientY-r.top)*(c.height/r.height)/mScale;
+  return [Math.max(0,Math.min(mImage.naturalWidth,Math.round(x*10)/10)),Math.max(0,Math.min(mImage.naturalHeight,Math.round(y*10)/10))];}
+function mLoupe(p){const l=$('loupe'),g=l.getContext('2d'),half=25;g.imageSmoothingEnabled=false;g.fillStyle='#fff';g.fillRect(0,0,200,200);
+  g.drawImage(mImage,p[0]-half,p[1]-half,half*2,half*2,0,0,200,200);g.strokeStyle='#e8590c';g.lineWidth=1;g.beginPath();g.moveTo(100,0);g.lineTo(100,200);g.moveTo(0,100);g.lineTo(200,100);g.stroke();}
+function mFit(){const stage=$('measure-stage'),c=$('measure-canvas');
+  mScale=Math.min(stage.clientWidth/mImage.naturalWidth,stage.clientHeight/mImage.naturalHeight,1.5);
+  c.width=Math.round(mImage.naturalWidth*mScale);c.height=Math.round(mImage.naturalHeight*mScale);mDraw();}
+function mInvalidate(){mResult=null;$('measure-use').disabled=true;$('measure-result').replaceChildren();}
+$('measure-canvas').addEventListener('mousedown',event=>{
+  if(!mImage||event.button!==0)return;let p=mPoint(event);
+  if(mTool==='known'){
+    if(mKnown.length===2)mKnown=[];
+    if(mKnown.length===1&&!event.altKey){const a=mKnown[0],dx=Math.abs(p[0]-a[0]),dy=Math.abs(p[1]-a[1]);if(dy<=dx*0.06)p=[p[0],a[1]];else if(dx<=dy*0.06)p=[a[0],p[1]];}
+    mKnown.push(p);mInvalidate();mHelp();mDraw();
+  }else{mDrag={start:p,box:[p[0],p[1],p[0],p[1]]};}
+});
+$('measure-canvas').addEventListener('mousemove',event=>{if(!mImage)return;const p=mPoint(event);mLoupe(p);
+  if(mDrag){const s=mDrag.start;mDrag.box=[Math.min(s[0],p[0]),Math.min(s[1],p[1]),Math.max(s[0],p[0]),Math.max(s[1],p[1])];mDraw();}});
+window.addEventListener('mouseup',()=>{if(!mDrag)return;const b=mDrag.box;mDrag=null;
+  if(b[2]-b[0]>=20&&b[3]-b[1]>=20){mBoxes[mTool]=b;mInvalidate();}else status('That box is too small; drag around the whole view.',true);mHelp();mDraw();});
+for(const b of document.querySelectorAll('.tool'))b.onclick=()=>{mTool=b.dataset.tool;mHelp();};
+$('known-mm').oninput=()=>{mInvalidate();if(mImage)mDraw();};$('known-label').oninput=mInvalidate;
+function mRequest(){
+  const known=Number($('known-mm').value);
+  if(mKnown.length!==2)throw new Error('Click both ends of the known size first.');
+  if(!(known>0))throw new Error('Type the known size in mm.');
+  const views=Object.entries(mBoxes).map(([view,box])=>({view,box}));
+  if(!views.length)throw new Error('Box at least one view (Front, Side or Top).');
+  return {known_p1:mKnown[0],known_p2:mKnown[1],known_mm:known,known_label:$('known-label').value.trim(),views};
+}
+function mShowResult(result){
+  const box=$('measure-result');box.replaceChildren();const table=document.createElement('table');
+  const head=table.insertRow();for(const t of ['View','Wide','Tall'])head.insertCell().textContent=t;
+  for(const [view,m] of Object.entries(result.views)){const row=table.insertRow();row.insertCell().textContent=VIEW_NAMES[view];row.insertCell().textContent=`${m.width_mm} mm`;row.insertCell().textContent=`${m.height_mm} mm`;}
+  const note=document.createElement('p');note.className='muted';
+  note.textContent=`Scale: ${result.known_mm} mm over ${Math.round(result.known_length_px)} px. Values are scaled from the sketch, not exact. Check they look right before using them.`;
+  box.append(table,note);
+  if(result.known_length_px<300){const warn=document.createElement('p');warn.className='warn';warn.textContent='Short known size: a few pixels of clicking error changes every value. Use a longer dimension if the drawing has one.';box.append(warn);}
+}
+$('measure-run').onclick=async()=>{
+  try{const req=mRequest();$('measure-run').disabled=true;$('measure-help').textContent='Measuring on this computer…';
+    const form=new FormData();measureSource(form);form.set('request',JSON.stringify(req));
+    mResult={request:req,result:await request('/api/measure',{method:'POST',body:form})};mShowResult(mResult.result);$('measure-use').disabled=false;mHelp();
+  }catch(error){$('measure-help').textContent=error.message;}finally{$('measure-run').disabled=false;}
+};
+function mClose(){$('measure-dialog').hidden=true;document.body.style.overflow='';$('measure-open').focus();}
+$('measure-use').onclick=()=>{if(!mResult)return;measureRequest=mResult.request;measureResult=mResult.result;mClose();updateMeasureBox();status('Measurements attached. They are sent with the drawing when you Analyze, as “scaled from sketch” evidence.');};
+$('measure-close').onclick=mClose;
+$('measure-dialog').addEventListener('keydown',event=>{if(event.key==='Escape')mClose();});
+$('measure-clear').onclick=()=>{resetMeasure();status('Measurements removed. Analyze will send the drawing only.');};
+$('measure-open').onclick=()=>{
+  if(!selectedFile&&!sampleSelected)return status('Choose a drawing first.',true);
+  const img=new Image();img.onload=()=>{mImage=img;$('measure-dialog').hidden=false;document.body.style.overflow='hidden';
+    if(measureRequest){mKnown=[measureRequest.known_p1,measureRequest.known_p2];mBoxes=Object.fromEntries(measureRequest.views.map(v=>[v.view,v.box]));$('known-mm').value=measureRequest.known_mm;$('known-label').value=measureRequest.known_label;mResult={request:measureRequest,result:measureResult};mShowResult(measureResult);$('measure-use').disabled=false;}
+    else mInvalidate();
+    mTool=mKnown.length===2?'front':'known';requestAnimationFrame(()=>{mFit();mHelp();$('measure-close').focus();});};
+  img.onerror=()=>status('The drawing could not be opened for measuring.',true);
+  img.src=selectedFile?URL.createObjectURL(selectedFile):'/api/sample';
+};
+window.addEventListener('resize',()=>{if(mImage&&!$('measure-dialog').hidden)mFit();});
 function initViewer(){
   const container=$('viewport');scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(35,1,.01,10000);camera.up.set(0,0,1);camera.position.set(145,-165,140);
   try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});}catch{status('WebGL is unavailable in this browser. CAD exports still work; try a browser with hardware acceleration.',true);return;}

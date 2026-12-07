@@ -79,10 +79,23 @@ def test_reject_unsafe_language_before_execution(source):
     ("x=[]\nresult=x.box(1,1,1)", "object type"),
     ("f=cq.Workplane\nresult=f", "attributes are not values"),
     ("result=1\nfor i in range(256):\n    for j in range(256):\n        result=1", "budget"),
-    ("result=1\nfor i in range(256):\n    result=abs(i)", "call budget"),
+    ("result=1\nfor i in range(256):\n    result=abs(i)\nfor i in range(256):\n    result=abs(i)\nfor i in range(256):\n    result=abs(i)\nfor i in range(256):\n    result=abs(i)\nresult=abs(1)", "call budget"),
 ])
 def test_runtime_bounds_and_type_dispatch(source, message):
     with pytest.raises(ValueError, match=message): Interpreter().run(source)
+
+
+def test_budget_allows_table_driven_scripts_above_old_limits():
+    # A legitimate table-driven script (Challenge 09 bottle) needed ~10800 steps and ~240
+    # calls; the founder raised the caps to 50000 steps / 1024 calls on 2 Dec 2026.
+    from sketch_to_cad.script_language import MAX_CALLS, MAX_STEPS
+    assert (MAX_STEPS, MAX_CALLS) == (50000, 1024)
+    source = ("rows = [[1, 2, 3, 4, 5, 6, 7, 8]]\nx = 0\nfor i in range(256):\n    row = rows[0]\n"
+              "    x = row[0] + row[1] * row[2] - row[3] / row[4] + row[5] - row[6] + row[7] + i * 0\n"
+              "for i in range(256):\n    x = abs(x)\nresult = cq.Workplane(\"XY\").box(1, 1, 1)\n")
+    interpreter = Interpreter()
+    assert interpreter.run(source) is not None
+    assert interpreter.steps > 10000 and interpreter.calls > 256
 
 
 def test_script_size_immutability_and_no_parent_execution():
