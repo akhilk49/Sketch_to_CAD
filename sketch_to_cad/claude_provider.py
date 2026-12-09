@@ -1,9 +1,9 @@
 """Anthropic Claude adapter for experimental CAD scripting and repair.
 
-Produces review data only; never executes model output. Mirrors the Gemini
-adapter's guarantees: explicit per-request consent, the exact reviewed drawing
-bytes, one attempt with no automatic retries or fallbacks, redacted errors,
-and the same restricted-script schema, parser and repair contract.
+Produces review data only; never executes model output. Guarantees: explicit
+per-request consent, the exact reviewed drawing bytes, one attempt with no
+automatic retries or fallbacks, redacted errors, and the shared restricted-script
+schema, parser (script_prompt.py) and repair contract (ai_repair.py).
 """
 from __future__ import annotations
 
@@ -13,10 +13,10 @@ import json
 import re
 import time
 
-from .gemini_provider import (MAX_OUTPUT_TOKENS, REQUEST_TIMEOUT_SECONDS, ProposalRejected, read_verified_image,
-                              rejection_reason, settings)
-from .gemini_script_provider import (add_measurement_evidence, measured_prompt, normalize_script_response,
-                                     script_response_schema)
+from .ai_common import (MAX_OUTPUT_TOKENS, REQUEST_TIMEOUT_SECONDS, ProposalRejected, read_verified_image,
+                        rejection_reason, settings)
+from .script_prompt import (add_measurement_evidence, measured_prompt, normalize_script_response,
+                            script_response_schema)
 from .interpretation import DrawingSource, Interpretation
 
 DEFAULT_CLAUDE_MODEL = "claude-opus-5-5"
@@ -173,13 +173,14 @@ class ClaudeScriptProvider:
 class ClaudeRepairProvider(ClaudeScriptProvider):
     label = "claude-script"
 
-    def __init__(self, *, context, model_views=None, **kwargs):
+    def __init__(self, *, context, model_views=None, fidelity_overlay=None, **kwargs):
         super().__init__(**kwargs)
         self.context = context
         self.model_views = model_views
+        self.fidelity_overlay = fidelity_overlay  # only ever produced together with model_views
 
     def request_prompt(self):
-        from .gemini_repair import repair_prompt
+        from .ai_repair import repair_prompt
         return repair_prompt(self.context)
 
     def effort(self):
@@ -187,9 +188,9 @@ class ClaudeRepairProvider(ClaudeScriptProvider):
         return "medium"
 
     def extra_images(self):
-        return [self.model_views] if self.model_views is not None else []
+        return [image for image in (self.model_views, self.fidelity_overlay) if image is not None]
 
     def normalize(self, text):
-        from .gemini_repair import finish_repair_proposal
+        from .ai_repair import finish_repair_proposal
         proposal = normalize_script_response(text, self.model, provider_prefix="claude-script", evidence_source="claude_vision")
         return finish_repair_proposal(proposal, self.context, f"claude-script-repair:{self.model}")

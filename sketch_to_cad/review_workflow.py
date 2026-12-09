@@ -248,7 +248,7 @@ def append_provider_revision(path: Path, expected_revision: int, expected_digest
         connection.execute("BEGIN IMMEDIATE")
         current = _review(connection)
         if current["revision"] != expected_revision or current["digest"] != expected_digest:
-            raise ValueError("Review changed during the Gemini request; repair was not applied. Review the latest version.")
+            raise ValueError("Review changed during the AI request; repair was not applied. Review the latest version.")
         old_ir, new_ir = current["interpretation"]["geometry_ir"], proposal.geometry_ir
         if new_ir.get("schema_version") != "4":
             raise ValueError("AI repair must remain an experimental CAD script proposal.")
@@ -264,7 +264,7 @@ def append_provider_revision(path: Path, expected_revision: int, expected_digest
             raise ValueError("Source drawing changed; repair was not applied.")
         if (proposal.geometry_ir.get("code") == current["interpretation"]["geometry_ir"].get("code")
                 and not proposal.questions):
-            raise ValueError("Gemini returned unchanged CAD code; no repair revision was created.")
+            raise ValueError("The AI returned unchanged CAD code; no repair revision was created.")
         payload = {"interpretation":proposal.model_dump(mode="json"), "answers":{}}
         connection.execute("INSERT INTO revisions VALUES (?,?,?)", (expected_revision+1,canonical(payload),digest(payload)))
     return review_session(path)

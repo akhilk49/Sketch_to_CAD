@@ -1,4 +1,4 @@
-"""Offline control-flow tests, not evidence of Gemini's visual/CAD accuracy."""
+"""Offline repair-loop control-flow tests with a simulated Claude client; not evidence of AI accuracy."""
 from copy import deepcopy
 import hashlib
 import json
@@ -9,8 +9,10 @@ from types import SimpleNamespace
 from fastapi.testclient import TestClient
 import pytest
 
-from sketch_to_cad.gemini_repair import GeminiRepairProvider, repair_session, repair_status, _context
-from sketch_to_cad.gemini_script_provider import normalize_script_response
+from sketch_to_cad.ai_repair import repair_session, repair_status, _context
+from sketch_to_cad.claude_provider import ClaudeRepairProvider
+from sketch_to_cad.script_prompt import normalize_script_response
+from test_claude_provider import FAKE_KEY, FakeStatusError, message
 from sketch_to_cad.interpretation import read_drawing
 from sketch_to_cad.review_workflow import create_session, confirm_session, generate_session, review_session, revise_session
 from sketch_to_cad.showcase import create_app
@@ -115,8 +117,8 @@ def test_old_revision_views_are_not_sent_for_new_script(session):
     ir=deepcopy(review_session(session)['interpretation']['geometry_ir'])
     ir['code']=REPAIRED
     revise_session(session,ir)
-    context,views=_context(session,review_session(session),'Current revision has not been generated')
-    assert views is None and context['generated_model'] is None
+    context,views,overlay=_context(session,review_session(session),'Current revision has not been generated')
+    assert views is None and overlay is None and context['generated_model'] is None
 
 
 def test_no_consent_no_request_or_attempt(session):
@@ -190,36 +192,9 @@ def test_repair_returns_static_unsafe_code_as_blocked_never_executed(session):
     assert not result['review']['ready_for_confirmation']
 
 
-def test_gemini_repair_client_sends_source_and_actual_view_images(monkeypatch):
-    monkeypatch.setattr('sketch_to_cad.gemini_provider.settings',lambda:{'GEMINI_API_KEY':'test-secret'})
-    old=normalize_script_response(json.dumps(raw_response()),'SIMULATED')
-    context={'previous_interpretation':old.model_dump(mode='json'),'user_feedback':'Wrong silhouette','cad_error':'bounds error'}
-    calls=[]
-    class Client:
-        def __init__(self,**kwargs):
-            assert kwargs['http_options'].retry_options.attempts==1
-            self.models=self
-        def __enter__(self):return self
-        def __exit__(self,*a):pass
-        def generate_content(self,**kwargs):
-            calls.append(kwargs)
-            return SimpleNamespace(text=json.dumps(raw_response(REPAIRED)))
-    # Opaque PNG bytes here test request construction, not model-image decoding.
-    provider=GeminiRepairProvider(context=context,model_views=b'\x89PNGfake-projection',allow_api=True,client_factory=Client,model='SIMULATED')
-    result=provider.interpret(read_drawing(SOURCE))
-    assert len(calls)==1
-    parts=calls[0]['contents']
-    assert parts[0].inline_data.data==SOURCE.read_bytes()
-    assert parts[1].inline_data.data==b'\x89PNGfake-projection'
-    assert 'ACTUAL PREVIOUS CAD, NOT the target' in parts[2]
-    assert 'test-secret' not in parts[2]
-    assert result.provider=='gemini-script-repair:SIMULATED'
-    assert result.evidence[-1].source=='cad_validation'
-
-
 def test_http_repair_requires_consent_and_never_auto_confirms(tmp_path,monkeypatch):
-    monkeypatch.setattr('sketch_to_cad.gemini_provider.settings',lambda:{'GEMINI_API_KEY':'fake'})
-    monkeypatch.setattr(GeminiRepairProvider,'interpret',lambda self,drawing:normalize_script_response(json.dumps(raw_response(REPAIRED)),'SIMULATED'))
+    monkeypatch.setattr('sketch_to_cad.claude_provider.settings',lambda:{'ANTHROPIC_API_KEY':'fake'})
+    monkeypatch.setattr(ClaudeRepairProvider,'interpret',lambda self,drawing:normalize_script_response(json.dumps(raw_response(REPAIRED)),'SIMULATED'))
     folder=tmp_path/('a'*32)
     folder.mkdir()
     source=folder/'drawing.png';source.write_bytes(SOURCE.read_bytes())
@@ -248,7 +223,7 @@ def test_concurrent_request_is_blocked_before_another_inference(session):
 
 
 def test_interrupted_old_request_does_not_permanently_block_session(session):
-    from sketch_to_cad.gemini_repair import _tables
+    from sketch_to_cad.ai_repair import _tables
     with sqlite3.connect(session) as c:
         _tables(c)
         c.execute("INSERT INTO ai_repair_attempts (revision,digest,status,context_json,recorded_at) VALUES (1,'old','requesting','{}','2000-01-01T00:00:00+00:00')")
@@ -256,24 +231,6 @@ def test_interrupted_old_request_does_not_permanently_block_session(session):
     assert result['repair_status']['attempts_used']==2
     with sqlite3.connect(session) as c:
         assert c.execute('SELECT status FROM ai_repair_attempts WHERE attempt_id=1').fetchone()[0]=='interrupted'
-
-
-def test_sdk_metrics_include_only_known_counts_and_no_credentials(monkeypatch):
-    from sketch_to_cad.gemini_script_provider import GeminiScriptProvider
-    monkeypatch.setattr('sketch_to_cad.gemini_provider.settings',lambda:{'GEMINI_API_KEY':'test-secret'})
-    class Client:
-        def __init__(self,**kwargs):self.models=self
-        def __enter__(self):return self
-        def __exit__(self,*a):pass
-        def generate_content(self,**kwargs):
-            return SimpleNamespace(text=json.dumps(raw_response()),usage_metadata=SimpleNamespace(
-                prompt_token_count=123,candidates_token_count=456,total_token_count=579,private_header='test-secret'))
-    provider=GeminiScriptProvider(allow_api=True,client_factory=Client,model='SIMULATED')
-    provider.interpret(read_drawing(SOURCE))
-    assert provider.last_request_metrics['total_token_count']==579
-    assert provider.last_request_metrics['elapsed_seconds']>=0
-    assert 'test-secret' not in json.dumps(provider.last_request_metrics)
-    assert 'private_header' not in provider.last_request_metrics
 
 
 def test_human_geometry_history_is_flagged_not_claimed_as_autonomous(session):
@@ -288,17 +245,23 @@ def test_human_geometry_history_is_flagged_not_claimed_as_autonomous(session):
     assert captured[0]['context']['human_assisted_history']
 
 
+def claude_client(reply=None, error=None, seen=None):
+    """Simulated Anthropic client (no network): returns `reply` or raises `error`."""
+    def factory(**kwargs):
+        if seen is not None:
+            seen.append(kwargs)
+        def create(**request):
+            if error is not None:
+                raise error
+            return reply
+        return SimpleNamespace(messages=SimpleNamespace(create=create))
+    return factory
+
+
 def real_parsing_factory(monkeypatch, text):
-    """Real GeminiRepairProvider parsing with a simulated Google reply (no network)."""
-    monkeypatch.setattr('sketch_to_cad.gemini_provider.settings', lambda: {'GEMINI_API_KEY': 'fake'})
-
-    class Client:
-        def __init__(self, **kwargs): self.models = self
-        def __enter__(self): return self
-        def __exit__(self, *a): pass
-        def generate_content(self, **kwargs): return SimpleNamespace(text=text)
-
-    return lambda **kwargs: GeminiRepairProvider(client_factory=Client, model='SIMULATED', **kwargs)
+    """Real ClaudeRepairProvider parsing with a simulated Anthropic reply (no network)."""
+    monkeypatch.setattr('sketch_to_cad.claude_provider.settings', lambda: {'ANTHROPIC_API_KEY': FAKE_KEY})
+    return lambda **kwargs: ClaudeRepairProvider(client_factory=claude_client(message(text=text)), model='claude-simulated', **kwargs)
 
 
 def attempt_metrics(path):
@@ -328,7 +291,7 @@ def test_rejected_repair_reports_specific_reason_and_records_it(session, monkeyp
     with pytest.raises(ValueError) as error:
         repair(session, provider_factory=real_parsing_factory(monkeypatch, json.dumps(response)))
     message = str(error.value)
-    assert message.startswith('Gemini replied, but the proposal was rejected:') and expected in message
+    assert message.startswith('Claude replied, but the proposal was rejected:') and expected in message
     assert 'Nothing was applied' in message
     metrics = attempt_metrics(session)
     assert metrics['status'] == 'rejected' and expected in metrics['rejection_reason']
@@ -357,30 +320,20 @@ def test_malformed_replies_explain_without_echoing_model_text(session, monkeypat
 
 
 def raising_factory(monkeypatch, error):
-    monkeypatch.setattr('sketch_to_cad.gemini_provider.settings', lambda: {'GEMINI_API_KEY': 'fake'})
-
-    class Client:
-        def __init__(self, **kwargs): self.models = self
-        def __enter__(self): return self
-        def __exit__(self, *a): pass
-        def generate_content(self, **kwargs): raise error
-
-    return lambda **kwargs: GeminiRepairProvider(client_factory=Client, model='SIMULATED', **kwargs)
+    monkeypatch.setattr('sketch_to_cad.claude_provider.settings', lambda: {'ANTHROPIC_API_KEY': FAKE_KEY})
+    return lambda **kwargs: ClaudeRepairProvider(client_factory=claude_client(error=error), model='claude-simulated', **kwargs)
 
 
-def google_error(code):
-    from google.genai import errors
-    cls = errors.ServerError if code >= 500 else errors.ClientError
-    return cls(code, {'error': {'code': code, 'message': 'This model is currently experiencing high demand.',
-                                'status': 'UNAVAILABLE'}})
+def api_error(code):
+    return FakeStatusError(code, 'Overloaded.')
 
 
-@pytest.mark.parametrize('code', [503, 429])
-def test_google_busy_refusals_do_not_use_repair_budget(session, monkeypatch, code):
+@pytest.mark.parametrize('code', [529, 503, 429])
+def test_provider_busy_refusals_do_not_use_repair_budget(session, monkeypatch, code):
     for _ in range(4):
         with pytest.raises(ValueError, match=('quota or rate limit' if code == 429 else 'because it was busy')
                            + '.*does not count toward the repair limit') as error:
-            repair(session, provider_factory=raising_factory(monkeypatch, google_error(code)))
+            repair(session, provider_factory=raising_factory(monkeypatch, api_error(code)))
         assert f'status {code}' in str(error.value)
     status = repair_status(session)
     assert status['attempts_used'] == 0 and status['busy_refusals_not_counted'] == 4
@@ -391,7 +344,7 @@ def test_google_busy_refusals_do_not_use_repair_budget(session, monkeypatch, cod
     assert result['review']['revision'] == 2 and result['repair_status']['attempts_used'] == 1
 
 
-@pytest.mark.parametrize('error', [google_error(500), google_error(400), TimeoutError('read timed out')])
+@pytest.mark.parametrize('error', [api_error(500), api_error(400), TimeoutError('read timed out')])
 def test_other_failures_still_count(session, monkeypatch, error):
     with pytest.raises(ValueError) as raised:
         repair(session, provider_factory=raising_factory(monkeypatch, error))
@@ -400,61 +353,40 @@ def test_other_failures_still_count(session, monkeypatch, error):
 
 
 def test_busy_refusals_do_not_reopen_an_exhausted_budget(session, monkeypatch):
-    def fail(): raise ValueError('Simulated Google timeout')
+    def fail(): raise ValueError('Simulated provider timeout')
     for _ in range(3):
         with pytest.raises(ValueError, match='timeout'):
             repair(session, provider_factory=fake_factory([], action=fail))
     with pytest.raises(ValueError, match='limit reached'):
-        repair(session, provider_factory=raising_factory(monkeypatch, google_error(503)))
+        repair(session, provider_factory=raising_factory(monkeypatch, api_error(503)))
     assert repair_status(session) == {'attempts_used': 3, 'attempt_limit': 3, 'human_assisted_history': False,
                                       'busy_refusals_not_counted': 0}
 
 
 def test_request_time_limit_allows_slow_thinking_replies_and_stays_inside_reservation_window(monkeypatch):
-    from sketch_to_cad import gemini_repair
-    from sketch_to_cad.gemini_provider import REQUEST_TIMEOUT_SECONDS
-    monkeypatch.setattr('sketch_to_cad.gemini_provider.settings', lambda: {'GEMINI_API_KEY': 'fake'})
+    from sketch_to_cad import ai_repair
+    from sketch_to_cad.ai_common import REQUEST_TIMEOUT_SECONDS
+    monkeypatch.setattr('sketch_to_cad.claude_provider.settings', lambda: {'ANTHROPIC_API_KEY': FAKE_KEY})
     seen = []
-
-    class Client:
-        def __init__(self, **kwargs):
-            seen.append(kwargs['http_options'])
-            self.models = self
-        def __enter__(self): return self
-        def __exit__(self, *a): pass
-        def generate_content(self, **kwargs): return SimpleNamespace(text=json.dumps(raw_response(REPAIRED)))
-
     old = normalize_script_response(json.dumps(raw_response()), 'SIMULATED')
     context = {'previous_interpretation': old.model_dump(mode='json'), 'user_feedback': 'x', 'cad_error': None}
-    GeminiRepairProvider(context=context, allow_api=True, client_factory=Client, model='SIMULATED').interpret(read_drawing(SOURCE))
-    assert seen[0].timeout == REQUEST_TIMEOUT_SECONDS * 1000 >= 180_000
-    assert seen[0].retry_options.attempts == 1
-    assert gemini_repair.STALE_RESERVATION_SECONDS > REQUEST_TIMEOUT_SECONDS
+    ClaudeRepairProvider(context=context, allow_api=True, model='claude-simulated',
+                         client_factory=claude_client(message(raw_response(REPAIRED)), seen=seen)).interpret(read_drawing(SOURCE))
+    assert seen[0]['timeout'] == REQUEST_TIMEOUT_SECONDS >= 180
+    assert seen[0]['max_retries'] == 0
+    assert ai_repair.STALE_RESERVATION_SECONDS > REQUEST_TIMEOUT_SECONDS
 
 
 def test_token_limit_cut_off_is_reported_and_cap_leaves_room_for_thinking(session, monkeypatch):
-    from google.genai import types
-    from sketch_to_cad.gemini_provider import MAX_OUTPUT_TOKENS
-    monkeypatch.setattr('sketch_to_cad.gemini_provider.settings', lambda: {'GEMINI_API_KEY': 'fake'})
-    configs = []
-
-    class Client:
-        def __init__(self, **kwargs): self.models = self
-        def __enter__(self): return self
-        def __exit__(self, *a): pass
-        def generate_content(self, **kwargs):
-            configs.append(kwargs['config'])
-            return SimpleNamespace(text=json.dumps(raw_response(REPAIRED))[:300],
-                                   candidates=[SimpleNamespace(finish_reason=types.FinishReason.MAX_TOKENS)],
-                                   usage_metadata=SimpleNamespace(thoughts_token_count=11060, candidates_token_count=922))
-
+    from sketch_to_cad.ai_common import MAX_OUTPUT_TOKENS
+    monkeypatch.setattr('sketch_to_cad.claude_provider.settings', lambda: {'ANTHROPIC_API_KEY': FAKE_KEY})
+    cut_off = message(text=json.dumps(raw_response(REPAIRED))[:300], stop='max_tokens')
     with pytest.raises(ValueError) as error:
-        repair(session, provider_factory=lambda **kw: GeminiRepairProvider(client_factory=Client, model='SIMULATED', **kw))
-    assert f'{MAX_OUTPUT_TOKENS}-token output limit' in str(error.value)
-    assert '11060 thinking + 922 answer tokens' in str(error.value)
-    assert configs[0].max_output_tokens == MAX_OUTPUT_TOKENS >= 32768
+        repair(session, provider_factory=lambda **kw: ClaudeRepairProvider(client_factory=claude_client(cut_off),
+                                                                          model='claude-simulated', **kw))
+    assert f'{MAX_OUTPUT_TOKENS}-token output limit' in str(error.value) and MAX_OUTPUT_TOKENS >= 32768
     metrics = attempt_metrics(session)
-    assert metrics['finish_reason'] == 'MAX_TOKENS' and metrics['status'] == 'rejected'
+    assert metrics['finish_reason'] == 'max_tokens' and metrics['status'] == 'rejected'
     assert review_session(session)['revision'] == 1
 
 
@@ -465,30 +397,8 @@ def test_repair_summary_prefix_is_not_doubled(session, monkeypatch):
     assert result['review']['interpretation']['summary'] == 'AI REPAIR PROPOSAL: echoed by the model'
 
 
-@pytest.mark.parametrize('model, expected', [('gemini-3.6-flash', 'LOW'), ('gemini-2.5-flash', None), ('SIMULATED', None)])
-def test_repairs_request_low_thinking_only_on_gemini_3(model, expected, monkeypatch):
-    from sketch_to_cad.gemini_provider import GeminiProvider
-    monkeypatch.setattr('sketch_to_cad.gemini_provider.settings', lambda: {'GEMINI_API_KEY': 'fake'})
-    configs = []
-
-    class Client:
-        def __init__(self, **kwargs): self.models = self
-        def __enter__(self): return self
-        def __exit__(self, *a): pass
-        def generate_content(self, **kwargs):
-            configs.append(kwargs['config'])
-            return SimpleNamespace(text=json.dumps(raw_response(REPAIRED)))
-
-    old = normalize_script_response(json.dumps(raw_response()), 'SIMULATED')
-    context = {'previous_interpretation': old.model_dump(mode='json'), 'user_feedback': 'x', 'cad_error': None}
-    GeminiRepairProvider(context=context, allow_api=True, client_factory=Client, model=model).interpret(read_drawing(SOURCE))
-    level = configs[0].thinking_config.thinking_level.name if configs[0].thinking_config else None
-    assert level == expected
-    assert GeminiProvider(allow_api=True, model=model).thinking_config() is None  # initial analysis unchanged
-
-
-@pytest.mark.parametrize('error', [__import__('httpx').ReadTimeout('timed out'), TimeoutError('timed out')])
-def test_client_timeout_says_google_did_not_answer_and_still_counts(session, monkeypatch, error):
+@pytest.mark.parametrize('error', [TimeoutError('timed out')])
+def test_client_timeout_says_claude_did_not_answer_and_still_counts(session, monkeypatch, error):
     with pytest.raises(ValueError) as raised:
         repair(session, provider_factory=raising_factory(monkeypatch, error))
     assert 'did not answer within 240 seconds' in str(raised.value)

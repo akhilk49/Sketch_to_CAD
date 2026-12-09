@@ -5,7 +5,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 import pytest
 
-from sketch_to_cad.gemini_script_provider import measured_prompt, script_prompt
+from sketch_to_cad.script_prompt import measured_prompt, script_prompt
 from sketch_to_cad.showcase import create_app
 from test_claude_provider import FAKE_KEY, fake_factory, message
 
@@ -114,3 +114,28 @@ def test_bad_measurements_stop_before_any_ai_request(client, monkeypatch):
                                                        "measurements": json.dumps(request)},
                                files={"file": (path.name, f, "image/png")})
     assert response.status_code == 400 and calls == []
+
+
+def test_generate_scores_the_model_against_the_boxed_views(client, tmp_path, monkeypatch):
+    """Free local step after Generate: outline match per boxed view, saved beside the export."""
+    monkeypatch.setattr("sketch_to_cad.claude_provider.settings", lambda: {"ANTHROPIC_API_KEY": FAKE_KEY})
+    monkeypatch.setattr("anthropic.Anthropic", fake_factory([], response=message()))
+    path, request = clicks("05-sketch")
+    with path.open("rb") as f:
+        created = client.post("/api/interpret", data={"mode": "claude_script", "allow_api": "true",
+                                                      "measurements": json.dumps(request)},
+                              files={"file": (path.name, f, "image/png")}).json()
+    session, review = created["session_id"], created["review"]
+    confirmed = client.post(f"/api/sessions/{session}/confirm", json={
+        "revision": review["revision"], "digest": review["digest"], "confirmed": True,
+        "accepted_assumptions": [a["item_id"] for a in review["interpretation"]["assumptions"]]})
+    assert confirmed.status_code == 200, confirmed.text
+    generated = client.post(f"/api/sessions/{session}/generate")
+    assert generated.status_code == 200, generated.text
+    fidelity = generated.json()["drawing_fidelity"]
+    assert set(fidelity["views"]) == {"FRONT (seen from -Y)", "RIGHT SIDE (seen from +X)", "TOP (seen from +Z)"}
+    front = fidelity["views"]["FRONT (seen from -Y)"]
+    assert 0 < front["iou"] < 0.9 and front["drawn_size_mm"][0] == pytest.approx(100, abs=2)   # simulated script is not this part
+    prefix = f"/api/sessions/{session}/exports/{generated.json()['run']}"
+    assert client.get(prefix + "/drawing_fidelity.png").content.startswith(b"\x89PNG")
+    assert client.get(prefix + "/drawing_fidelity.json").json() == fidelity

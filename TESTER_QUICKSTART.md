@@ -26,18 +26,14 @@ Expected: all tests pass. These use fake AI clients; no paid request is made.
 
 ## 3. Add your own API key (only for live AI interpretation)
 
-No keys are included. Use your own; each script asks with a hidden prompt and saves it to a local `.env`
+No keys are included. Use your own; the script asks with a hidden prompt and saves it to a local `.env`
 that is never shared:
 
 ```powershell
 .\.venv\Scripts\python.exe scripts/configure_claude.py
 ```
 
-```powershell
-.\.venv\Scripts\python.exe scripts/configure_gemini.py
-```
-
-Claude requests are billed to your Anthropic account (no free tier). Gemini has a small free daily quota.
+Claude requests are billed to your Anthropic account (no free tier).
 
 ## 4. Launch the browser app
 

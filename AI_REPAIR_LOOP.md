@@ -1,4 +1,10 @@
-# Gemini CAD generation and repair loop
+# AI CAD generation and repair loop
+
+> **7 December 2026: Gemini was removed from the prototype** (founder decision). This mode now runs
+> with Claude only (`claude_provider.py`); the shared prompt, schema and parser live in
+> `script_prompt.py` and the repair loop in `ai_repair.py`. Gemini sessions and results described
+> below are history: those sessions still open and build but cannot be AI-repaired.
+
 
 The original showcase asked Gemini for one script and then checked whether it built. The new loop lets Gemini inspect the source drawing, its previous script, saved CAD failures and, when available, **views of the actual exported model**. It proposes a replacement script and plan. You review and confirm each new revision before geometry generation. No manual code or mouse template is injected by this repair service.
 
@@ -40,3 +46,7 @@ If Google replies but the proposal breaks the rules above, nothing is applied an
 See `examples/benchmarks/AI_SCRIPTING_EVALUATION.md`. A valid trial starts with only the drawing and generic modelling instructions, uses no copied engineering solution or manually selected station dimensions, and preserves all failures. It measures build/export success and designer-reviewed resemblance separately. Report the number of trials, repair requests, elapsed time, token usage and human geometry edits; never turn one attractive example into an accuracy percentage.
 
 Implementation verification used simulated Google responses and real local CAD execution/rendering. The full regression suite passed 335 tests before the final provenance test, followed by 20 focused repair tests and 55 final provider/prompt/repair/bounds tests. Offline browser QA completed generation → actual views → new unconfirmed repair revision and enforced the three-request cap. No live request was made while implementing this loop. Live output quality and repeatability remain unverified.
+
+## Measured mismatch (9 December 2026)
+
+When the session has view boxes from the measuring step, the repair context also carries `generated_model.drawing_fidelity`: per boxed view, the outline overlap (IoU), edge deviation in mm, drawn vs model overall size and the drawn-only / model-only area share, computed locally by `sketch_to_cad/fidelity.py` from the exact validated mesh. The overlay (red = drawn only, blue = model only) is sent as a third image. It covers the outer outline only and never overrides confirmed dimensions or shape checks. Whether it improves repairs has not been measured with live requests.

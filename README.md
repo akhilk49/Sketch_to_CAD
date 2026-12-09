@@ -2,18 +2,18 @@
 
 A local prototype for turning drawings into editable, validated CAD while keeping the designer in control. See PROJECT_CONTEXT.md for the full vision and AGENTS.md for persistent development instructions.
 
-The local Python geometry engine supports rounded blanks, individually positioned through-holes, flat-bottom blind circular holes and rectangular recesses, and ordered feature sequences. A browser showcase connects Google AI Studio/Gemini image interpretation to review, corrections, explicit confirmation, validated CAD, an actual mesh preview and STEP/STL exports. Mock browser/terminal modes remain available without a key. A real sample Gemini request has now returned a structured interpretation after fixing the API schema-complexity error. Each Analyze action still requires explicit potentially billable-request consent; interpretation fidelity requires human review.
+The local Python geometry engine supports rounded blanks, individually positioned through-holes, flat-bottom blind circular holes and rectangular recesses, and ordered feature sequences. A browser showcase sends a drawing to Claude (Anthropic) for a modelling plan and restricted CAD script, then review, corrections, explicit confirmation, validated CAD, an actual mesh preview and STEP/STL exports. Mock browser/terminal modes remain available without a key. Each Analyze action requires explicit billed-request consent; drawing fidelity requires human review. Gemini was removed from the prototype on 7 December 2026.
 
 ## Launch the browser showcase
 
-Follow [SHOWCASE.md](SHOWCASE.md) to create/store a Google key, start the local app and rehearse the demonstration. Key setup uses a hidden prompt:
+Follow [SHOWCASE.md](SHOWCASE.md) to store a Claude key, start the local app and rehearse the demonstration. Key setup uses a hidden prompt:
 
 ```powershell
-.\.venv\Scripts\python.exe scripts/configure_gemini.py
+.\.venv\Scripts\python.exe scripts/configure_claude.py
 .\.venv\Scripts\python.exe -m sketch_to_cad.showcase
 ```
 
-Open `http://127.0.0.1:8765` in your browser. Starting the app makes no Google request. Use the Gemini provider for real interpretation or explicitly labeled mock modes for offline rehearsal. Existing CLI models/commands remain supported.
+Open `http://127.0.0.1:8765` in your browser. Starting the app makes no AI request. Use Claude for real interpretation or the explicitly labeled mock modes for offline rehearsal. Existing CLI models/commands remain supported.
 
 ## Open the project
 
@@ -151,9 +151,9 @@ Follow [CHECKING_MODELS.md](CHECKING_MODELS.md). The automated CAD and export ch
 - [uv Python management](https://docs.astral.sh/uv/guides/install-python/)
 # Mouse loft prototype
 
-**Gemini repair loop:** see [AI_REPAIR_LOOP.md](AI_REPAIR_LOOP.md). Gemini can now receive its saved CAD errors and actual model views and propose a fresh script revision. Start a new drawing-only session to test autonomous generation; the hand-corrected mouse is not that test. Each repair requires API consent and fresh geometry confirmation.
+**AI repair loop:** see [AI_REPAIR_LOOP.md](AI_REPAIR_LOOP.md). Claude can receive its saved CAD errors and actual model views and propose a fresh script revision. Start a new drawing-only session to test autonomous generation; the hand-corrected mouse is not that test. Each repair requires API consent and fresh geometry confirmation.
 
-**Experimental AI CAD scripting:** see [AI_CAD_SCRIPTING.md](AI_CAD_SCRIPTING.md). The showcase can send the mouse drawing to Gemini for a custom modelling plan and restricted CAD script, with explicit review/confirmation, separate process execution, geometry validation and STEP/STL exports. The existing structured workflow remains available and the default. No live scripting-mode Gemini request has yet been verified.
+**Experimental AI CAD scripting:** see [AI_CAD_SCRIPTING.md](AI_CAD_SCRIPTING.md). The showcase can send a drawing to Claude for a custom modelling plan and restricted CAD script, with explicit review/confirmation, separate process execution, geometry validation and STEP/STL exports. It is now the only AI mode; see ROUGH_SKETCHES.md and PROGRESS.md for measured Claude runs.
 
-Explicit curved solid bodies are now supported through Geometry IR v3. See [LOFTED_BODY.md](LOFTED_BODY.md) for the proposed eight mouse sections, validation limits and desktop checks. Restart the showcase and click **Review mouse loft proposal** to review, confirm and generate without an API call. This is a solid design proposal; Gemini interpretation still supports the existing rounded solids and top cuts.
+Explicit curved solid bodies are now supported through Geometry IR v3. See [LOFTED_BODY.md](LOFTED_BODY.md) for the proposed eight mouse sections, validation limits and desktop checks. Restart the showcase and click **Review mouse loft proposal** to review, confirm and generate without an API call. This is a solid design proposal.
 

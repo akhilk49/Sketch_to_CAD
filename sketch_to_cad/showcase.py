@@ -1,4 +1,4 @@
-"""Loopback-only showcase UI, Gemini interpretation and guarded local CAD exports."""
+"""Loopback-only showcase UI, Claude CAD scripting and guarded local CAD exports."""
 import io
 import json
 from pathlib import Path
@@ -13,10 +13,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from .gemini_provider import DEFAULT_MODEL, GeminiProvider, ROOT, settings
+from .ai_common import ROOT, settings
 from .interpretation import MockProvider
 from .loft_proposal import MouseLoftProposal
-from .gemini_script_provider import GeminiScriptProvider
 from .claude_provider import DEFAULT_CLAUDE_MODEL, ClaudeScriptProvider
 from .sketch_measure import MeasureRequest, measure_drawing
 from .review_workflow import confirm_session, create_session, generate_session, review_session, revise_session
@@ -133,9 +132,7 @@ def create_app(storage: Path | None = None) -> FastAPI:
     @app.get("/api/config")
     def config():
         current = settings()
-        return {"key_configured": bool(current.get("GEMINI_API_KEY")),
-                "model": current.get("GEMINI_MODEL", DEFAULT_MODEL),
-                "claude_configured": bool(current.get("ANTHROPIC_API_KEY")),
+        return {"claude_configured": bool(current.get("ANTHROPIC_API_KEY")),
                 "claude_model": current.get("CLAUDE_MODEL", DEFAULT_CLAUDE_MODEL), "token": app.state.csrf}
 
     @app.get("/api/sample")
@@ -150,20 +147,18 @@ def create_app(storage: Path | None = None) -> FastAPI:
         return run_measurement(content, request)[1]
 
     @app.post("/api/interpret")
-    def interpret(file: UploadFile | None = File(default=None), mode: str = Form("gemini"),
+    def interpret(file: UploadFile | None = File(default=None), mode: str = Form("claude_script"),
                   use_sample: bool = Form(False), allow_api: bool = Form(False), measurements: str = Form("")):
-        if mode not in {"gemini", "gemini_script", "claude_script", "mock", "missing_depth"}:
-            raise ValueError("Choose Gemini, Claude or an explicitly labeled mock mode.")
+        if mode not in {"claude_script", "mock", "missing_depth"}:
+            raise ValueError("Choose Claude or an explicitly labeled mock mode.")
         content, suffix = read_upload(file, use_sample)
         measured = None
         if measurements:
-            if mode not in {"gemini_script", "claude_script"}:
-                raise ValueError("Sketch measurements are used only by the AI scripting modes.")
+            if mode != "claude_script":
+                raise ValueError("Sketch measurements are used only by Claude CAD scripting.")
             # Recomputed here from the exact uploaded bytes; numbers sent by the browser are never trusted.
             measure_request, measured = run_measurement(content, measurements)
         provider = (ClaudeScriptProvider(allow_api=allow_api, measurements=measured) if mode == "claude_script" else
-                    GeminiScriptProvider(allow_api=allow_api, measurements=measured) if mode == "gemini_script" else
-                    GeminiProvider(allow_api=allow_api) if mode == "gemini" else
                     MockProvider("missing_depth" if mode == "missing_depth" else "enclosure"))
         session_id = uuid.uuid4().hex
         folder = storage / session_id
@@ -215,16 +210,19 @@ def create_app(storage: Path | None = None) -> FastAPI:
         path = session_path(session_id)
         run = uuid.uuid4().hex
         report = generate_session(path, path.parent / run)
-        return {"run": run, "report": report}
+        # Free local check against the views the user boxed when measuring; None when they did not.
+        from .fidelity import write_session_score
+        fidelity = write_session_score(path.parent, review_session(path)["source_drawing"]["path"], path.parent / run)
+        return {"run": run, "report": report, "drawing_fidelity": fidelity}
 
     @app.get("/api/sessions/{session_id}/repair-status")
     def repair_info(session_id: str):
-        from .gemini_repair import repair_status
+        from .ai_repair import repair_status
         return repair_status(session_path(session_id))
 
     @app.post("/api/sessions/{session_id}/repair")
     def repair(session_id: str, body: RepairRequest):
-        from .gemini_repair import repair_session
+        from .ai_repair import repair_session
         return repair_session(session_path(session_id),body.revision,body.digest,body.feedback,allow_api=body.allow_api)
 
     @app.get("/api/sessions/{session_id}/exports/{run}/mesh")
@@ -235,11 +233,12 @@ def create_app(storage: Path | None = None) -> FastAPI:
 
     @app.get("/api/sessions/{session_id}/exports/{run}/{name}")
     def download(session_id: str, run: str, name: str):
-        if name not in {"blank.step", "blank.stl", "validation.json", "input.json", "review_receipt.json", "model.cadscript", "model_views.png"}:
+        if name not in {"blank.step", "blank.stl", "validation.json", "input.json", "review_receipt.json", "model.cadscript", "model_views.png",
+                        "drawing_fidelity.json", "drawing_fidelity.png"}:
             raise HTTPException(404, "File not found.")
         path=export_path(session_id, run) / name
         if not path.is_file():raise HTTPException(404,"Export file not found.")
-        if name=='model_views.png':return FileResponse(path,media_type='image/png')
+        if name.endswith('.png'):return FileResponse(path,media_type='image/png')
         return FileResponse(path, filename=name)
 
     app.mount("/assets", StaticFiles(directory=ROOT / "showcase-ui"), name="assets")

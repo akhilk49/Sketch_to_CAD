@@ -9,8 +9,8 @@ import pytest
 
 from sketch_to_cad.claude_provider import (ClaudeRepairProvider, ClaudeScriptProvider, claude_schema,
                                            safe_claude_error)
-from sketch_to_cad.gemini_repair import GeminiRepairProvider, repair_provider_for, repair_session, repair_status
-from sketch_to_cad.gemini_script_provider import normalize_script_response, script_prompt, script_response_schema
+from sketch_to_cad.ai_repair import repair_provider_for, repair_session, repair_status
+from sketch_to_cad.script_prompt import normalize_script_response, script_prompt, script_response_schema
 from sketch_to_cad.interpretation import read_drawing
 from sketch_to_cad.review_workflow import create_session, review_session
 from sketch_to_cad.showcase import create_app
@@ -196,9 +196,10 @@ def test_overloaded_claude_repair_is_not_counted(claude_session, key, monkeypatc
     assert repair_status(claude_session)["attempts_used"] == 0
 
 
-def test_gemini_sessions_still_use_gemini_repairs():
-    review = {"interpretation": {"provider": "gemini-script:gemini-3.6-flash"}}
-    assert repair_provider_for(review) is GeminiRepairProvider
+@pytest.mark.parametrize("provider", ["gemini-script:gemini-3.6-flash", "gemini-script-repair:x", "mock:enclosure"])
+def test_sessions_not_created_by_claude_cannot_be_ai_repaired(provider):
+    with pytest.raises(ValueError, match="only for sessions created by Claude"):
+        repair_provider_for({"interpretation": {"provider": provider}})
 
 
 def test_two_images_are_sent_when_model_views_exist(key):

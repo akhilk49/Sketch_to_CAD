@@ -1,6 +1,7 @@
-"""Gemini proposes restricted CAD source and a human-readable modelling contract."""
+"""Scripting prompt, response schema and parser: the AI proposes restricted CAD source and a
+human-readable modelling contract (provider-neutral; used by claude_provider.py)."""
 import json
-from .gemini_provider import GeminiProvider, ProposalRejected
+from .ai_common import ProposalRejected
 from .interpretation import Interpretation
 from .script_language import CONSTRUCTORS, WORKPLANE_METHODS, SKETCH_METHODS, SHAPE_METHODS, signature_reference
 
@@ -71,7 +72,8 @@ to require X symmetry when the drawing supports it and section sizes from the pr
 plan. Use sections=[] when no section size can be responsibly specified. No invented
 accuracy percentages, success guarantees or self-approval. These checks need user review.
 shape_checks sections measure the FINAL solid, including every union (wheel, button,
-boss). Never put a section station inside the Y range occupied by an added feature;
+boss). A section is the slice of the solid at that Y: width_mm is its X extent (centred on
+center_x_mm) and height_mm is its own Z extent, top minus bottom, wherever it sits. Never put a section station inside the Y range occupied by an added feature;
 keep each station at least 1 mm outside every feature's Y extent, or omit it.
 Keep plan concise and specific (about 250 words or fewer).
 
@@ -127,6 +129,34 @@ For an upward XZ half-ellipse at station y use cq.Edge.makeEllipse(hw, h, pnt=cq
 dir=cq.Vector(0, -1, 0), xdir=cq.Vector(1, 0, 0), angle1=0, angle2=180); dir +Y puts it below Z=0.
 First/last stations must span the full declared Y length; do not shorten ends to avoid
 collapsed sections. Any revised station dimensions or simplifications belong in plan.
+SMOOTH PRODUCT SHAPES (earbuds, bottles, handles, mice, knobs): keep smooth surfaces smooth.
+Build curved bodies with SMOOTH lofts (ruled=False) through EXACT closed sections (whole
+ellipses/circles from cq.Edge.makeEllipse / cq.Edge.makeCircle). Measured: a smooth loft through
+5-13 evenly spaced exact ellipses with ONE widest section (sizes rising to it and falling after it)
+stays within 0.02 mm of the sections' own extents, about 0.04 mm when tilted; but two EQUAL
+neighbouring widest sections make it bulge about 0.1 mm beyond them, so give the widest section
+its own station. A flat cut through the body (a face) sets the extreme where it cuts, not at a
+section. Never switch to a ruled loft, polyline sections or
+fewer stations just to pass the size check when the drawing shows a smooth shape: the result is
+visibly banded. Before writing code, check every section: a horizontal ellipse centred at cx with
+X semi-axis a spans cx-a..cx+a. Every section must lie inside the declared envelope and the extreme
+sections must touch it. If a bounds check fails, FIRST recompute these section extents (an
+off-centre section whose centre plus semi-axis exceeds the half-width is the usual cause), not
+curve overshoot. A bulb or head TILTED relative to a stem: build its sections in planes across the
+head's own axis. For a tilt t from +Z toward -X, axis d = (-sin t, 0, cos t) and in-plane
+direction u = (cos t, 0, sin t): cq.Edge.makeEllipse(a, b, pnt=centre, dir=cq.Vector(-math.sin(t), 0,
+math.cos(t)), xdir=cq.Vector(math.cos(t), 0, math.sin(t))) puts semi-axis a along u and b along Y;
+that section spans centre_x +/- a*cos(t) in X and centre_z +/- a*sin(t) in Z. Exact primitives with
+known extents help pin extremes: spheres, cylinders, cones, and spheroids revolved from a
+half-ellipse (equatorial radius a, polar semi-axis c, tilted by t about Y: X half-extent
+sqrt((a*cos t)^2 + (c*sin t)^2), Z half-extent sqrt((a*sin t)^2 + (c*cos t)^2)). Join a head to a
+stem smoothly: loft from the stem's circle into a small section inside the head, or fuse and
+fillet the joint; round a stem end by fusing a full sphere of the stem radius,
+cq.Solid.makeSphere(r, pnt=centre, angleDegrees1=-90) (its default is only the UPPER half). Make flat faces (a
+speaker face, a grille) with a planar cut and shallow pockets. Every cutter must START at least
+0.5 mm OUTSIDE the curved surface and pass through it to the pocket depth (a pocket tangent to or
+starting exactly on a curved surface leaves an STL that cannot be closed; measured). In plan, state the main axis, tilt
+angle, and which section or primitive sets each extreme of the envelope.
 """ + "\nConstructors: " + ", ".join(sorted(CONSTRUCTORS)) + "\nWorkplane methods: " + ", ".join(sorted(WORKPLANE_METHODS)) + "\nSketch methods: " + ", ".join(sorted(SKETCH_METHODS)) + "\nShape methods: " + ", ".join(sorted(SHAPE_METHODS)) + (
         "\n\nEXACT CadQuery parameter names. Keyword arguments are checked against these before"
         " review; any other keyword name blocks the proposal. Do not guess names such as"
@@ -135,7 +165,7 @@ collapsed sections. Any revised station dimensions or simplifications belong in 
         " for Workplane methods.\n" + signature_reference())
 
 
-def normalize_script_response(text, model, provider_prefix="gemini-script", evidence_source="gemini_vision"):
+def normalize_script_response(text, model, provider_prefix="claude-script", evidence_source="claude_vision"):
     if not text or len(text.encode("utf-8")) > 1_000_000:
         raise ProposalRejected("Empty/oversized AI script proposal.")
     raw = json.loads(text)
@@ -183,14 +213,3 @@ def add_measurement_evidence(interpretation, measurements):
                         for text in measurement_evidence(measurements)] + data["evidence"]
     data["evidence"] = data["evidence"][:100]
     return Interpretation.model_validate(data)
-
-
-class GeminiScriptProvider(GeminiProvider):
-    def __init__(self, *, measurements=None, **kwargs):
-        super().__init__(**kwargs)
-        self.measurements = measurements
-
-    def request_prompt(self): return measured_prompt(self.measurements)
-    def request_schema(self): return script_response_schema()
-    def normalize(self, text):
-        return add_measurement_evidence(normalize_script_response(text, self.model), self.measurements)

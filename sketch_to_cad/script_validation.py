@@ -50,7 +50,11 @@ def validate_script_shape(shape, spec):
         axes = "; ".join(f"{axis} actual [{actual[0]:.4f}, {actual[1]:.4f}], expected [{target[0]:.4f}, {target[1]:.4f}]"
                          for axis, actual, target in zip("XYZ", bounds, expected))
         raise ValueError("Script CAD bounds differ from the reviewed dimensions/origin (0.05 mm tolerance). "
-                         + axes + ". Check axis mapping, station positions, spline extrema and origin; geometry was not resized.")
+                         + axes + ". Check axis mapping, station positions, spline extrema and origin; geometry was not resized. "
+                         "For a loft, first recompute each section's own extent (centre +/- semi-axis): a smooth loft "
+                         "through evenly spaced exact sections with one widest section exceeds them by only about "
+                         "0.02-0.04 mm (measured; two equal widest neighbours bulge about 0.1 mm), so a larger error is "
+                         "in the sections, cuts or other bodies, not the smoothness.")
     # Curved B-spline faces need tighter numerical integration than the kernel's
     # default when comparing successive STEP representations at 1e-8 relative.
     # This improves measurement accuracy; it does not relax export tolerances.
@@ -88,10 +92,14 @@ def validate_script_shape(shape, spec):
             if not cut.Faces():
                 raise ValueError(f"Reviewed section at Y={section.y_mm} is empty: the solid does not cross that station.")
             box = cut.BoundingBox()
-            actual = [box.xmin,box.xmax,box.zmin,box.zmax]
-            target = [cx-section.width_mm/2,cx+section.width_mm/2,0,section.height_mm]
+            # height_mm is the slice's own Z extent (top minus bottom). It used to be measured from Z=0, which
+            # only fits bodies sitting on the base (the mouse); a raised slice (an earbud head) could never pass.
+            actual = [box.xmin,box.xmax,box.zlen]
+            target = [cx-section.width_mm/2,cx+section.width_mm/2,section.height_mm]
             if any(abs(a-b)>.1 for a,b in zip(actual,target)):
-                raise ValueError(f"Reviewed section dimensions at Y={section.y_mm} do not match (0.1 mm tolerance).")
+                raise ValueError(f"Reviewed section dimensions at Y={section.y_mm} do not match (0.1 mm tolerance): "
+                                 f"actual X {box.xmin:.2f}..{box.xmax:.2f}, Z {box.zmin:.2f}..{box.zmax:.2f} "
+                                 f"(height {box.zlen:.2f}); expected width {section.width_mm:g}, height {section.height_mm:g}.")
             results.append({"y_mm":section.y_mm,"width_mm":box.xlen,"height_mm":box.zlen,"verified":True})
         report["reviewed_sections"] = results
     return report

@@ -43,6 +43,9 @@ def run_worker(spec, folder):
     return result
 
 
+FIRST_STEP_SAVE_REL_TOL = 1e-6
+
+
 def export_script_bundle(spec, output):
     import cadquery as cq
     from .mesh import validate_stl
@@ -64,7 +67,11 @@ def export_script_bundle(spec, output):
             # trust a model-written report, or treat validity as drawing fidelity.
             shape = cq.importers.importStep(str(folder / "blank.step")).val()
             cad = validate_script_shape(shape, spec)
-            if not math.isclose(cad["volume_mm3"], worker_result["cad"]["volume_mm3"], rel_tol=1e-8, abs_tol=1e-5):
+            # First save (worker's in-memory CAD -> STEP): writing fused smooth lofts to STEP shifts the
+            # volume by ~1.1e-8 relative (measured on Challenge 10 REV B, also on its hand-built reference).
+            # Founder approved 1e-6 (0.0001 %) for this comparison only, 7 Dec 2026; the STEP round trip
+            # below and every other check keep their tolerances.
+            if not math.isclose(cad["volume_mm3"], worker_result["cad"]["volume_mm3"], rel_tol=FIRST_STEP_SAVE_REL_TOL):
                 raise ValueError("Script STEP volume differs from original worker CAD.")
             # A second STEP export/import checks interchange stability.
             second = folder / "roundtrip.step"
@@ -73,6 +80,10 @@ def export_script_bundle(spec, output):
             if not math.isclose(cad["volume_mm3"], roundtrip["volume_mm3"], rel_tol=1e-8, abs_tol=1e-5):
                 raise ValueError("Script STEP round-trip volume mismatch.")
             mesh = validate_stl(folder / "blank.stl", spec, cad_reference=cad)
+            if type(worker_result.get("collapsed_triangles_removed")) is int:
+                mesh["collapsed_triangles_removed"] = worker_result["collapsed_triangles_removed"]
+            if isinstance(worker_result.get("mesh_tolerance_mm"), float):
+                mesh["mesh_tolerance_mm"] = worker_result["mesh_tolerance_mm"]
             report = {"status": "passed", "cadquery_version": cq.__version__,
                       "specification": spec.model_dump(mode="json"), "analytic_volume_mm3": None,
                       "cad": worker_result["cad"], "step_round_trip": cad, "stl": mesh,

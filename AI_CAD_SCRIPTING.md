@@ -1,4 +1,10 @@
-# Experimental Gemini CAD scripting
+# Experimental AI CAD scripting
+
+> **7 December 2026: Gemini was removed from the prototype** (founder decision). This mode now runs
+> with Claude only (`claude_provider.py`); the shared prompt, schema and parser live in
+> `script_prompt.py` and the repair loop in `ai_repair.py`. Gemini sessions and results described
+> below are history: those sessions still open and build but cannot be AI-repaired.
+
 
 **Visual review update:** founder generated revision 3 and rejected its resemblance to the source. Passing dimensions/STEP/STL did not establish drawing fidelity. A new **revision 4** is a manual, silhouette-guided engineering rebuild with paired elliptical sections, rounded planform, rear-biased dome, lower front, cosmetic button grooves and a proposed lower 8×22 wheel. It is not an autonomous Gemini reconstruction, exact surface match or accepted result. Actual CAD view sheet: `outputs/mouse_shape_review/revision4_actual_views.png`. Reference exports: `outputs/mouse_visual_revision4_checked_reference/`. Fresh updated showcase is running on loopback port **8768**, with [revision 4 review here](http://127.0.0.1:8768/?session=adc12f99e86b481e872fd16fe739771a). Revision 4 remains unconfirmed. The earlier revision 3 repair below is historical and was visually rejected.
 
@@ -80,3 +86,64 @@ The founder session `f0e06a088edd4b00a73e16281f58cb67` now has a proposed revisi
 Review the changed section values and plan, tick acceptance, Confirm interpretation, then Generate CAD. Do not Analyze again for this correction: no new API request is needed. Saved session links now survive browser refresh/server restart by reloading the SQLite review and drawing; no generation or API call occurs on restoration. Earlier exports are not automatically restored into the preview.
 
 Updated regression result: **303 passed in 50.00 seconds**, plus successful offline browser session restoration/refresh with generation disabled for an unconfirmed revision. No additional Gemini request was made for this diagnosis or correction. The founder's saved response demonstrates transport/schema use but its rejected geometry is not successful drawing reconstruction or accepted CAD.
+
+## Smooth product shapes (7 December 2026)
+
+Founder asked to work on freeform shapes after a Claude session on an earbud tutorial sheet
+(`f9fd1cc2`) produced a banded vase-on-a-stick. Diagnosis from that session: the upload was
+531 × 376 px, the sheet does not define the head's 3D form (Claude asked for the head depth and
+the 65° rotation and got no answers), revision 3 failed the size check because its own section
+table reached X 7.4 against a 6.65 half-width (station centre 1.0 + semi-axis 6.4), and the
+repair wrongly blamed smooth-loft overshoot and switched to a ruled loft, which made the bands.
+
+Measured (local, no AI request):
+- A smooth loft through 5-13 evenly spaced exact ellipses with one widest section stays within
+  0.02 mm of the sections' own extents; about 0.04 mm when the sections are tilted.
+- Two EQUAL neighbouring widest sections bulge about 0.1 mm beyond them (challenge 10: b 7.8 at
+  two stations, real Y 7.905). A flat cut through the body sets the extreme where it cuts.
+- `cq.Solid.makeSphere(r)` is only the upper hemisphere unless `angleDegrees1=-90`.
+- A pocket whose cutter starts exactly on a curved surface leaves an STL that no mesh setting can
+  close; a cutter starting 0.5 mm outside meshes cleanly.
+- A sphere tip leaves one zero-area pole triangle; on a ~43 mm part a 0.01 mm mesh tolerance loses
+  0.13 % of the volume (the STL check allows 0.1 %).
+
+Changes:
+- Prompt: new SMOOTH PRODUCT SHAPES block (smooth lofts through exact sections, never ruled just
+  to pass the size check, check each section's extent first, one widest section, tilted-section
+  recipe with extent formula, spheroid extents, joining a head to a stem, full-sphere tips,
+  cutters start 0.5 mm outside). The size-check error now says to recompute section extents first.
+- Worker: STL mesh tolerance is 0.01 mm, finer for small parts (1e-4 × bounding-box diagonal,
+  min 0.001 mm; never coarser), and exactly collapsed triangles are removed under the same rule the
+  profile engine already uses. All STL checks are unchanged. The report records both.
+- Challenge 10 (`scripts/create_challenge_10.py`): a generic earbud, fully defined by a head
+  section table along a 55° axis, stem, speaker face, mesh recess and sensor window. Reference:
+  one valid solid, no self-intersection, STEP round trip, nine feature probes; volume
+  2,535.012 mm³ is CAD-derived (smooth lofts have no analytic volume).
+- Tests: the tilted recipe runs in the restricted language and its extent formula holds; an earbud
+  with a sphere tip and pocket exports through the real worker with a closed mesh; the size-check
+  message. No AI request was made; whether Claude now builds smoother shapes is not yet measured.
+
+Live result (founder approved "Yes, run it", 7 Dec 2026): one Claude Opus 5.5 request on
+challenge_10.png, no repair (12,809 input / 6,097 output tokens, 55 s). The script built first
+time in the limited worker and matched the reference exactly: size error 0 on every axis, volume
+ratio 1.000, IoU 1.0000. It used the new guidance: a smooth loft of tilted exact ellipses, a
+full-sphere tip (angleDegrees1=-90), and cutters that start outside the surface; its plan even
+predicted the 0.1 mm bulge from the two equal widest sections. One question (flat recess floor),
+already answered by the drawing. Small wording slip in its plan ("datum at the stem tip"); the code
+keeps the drawing's datum. This is a fully defined drawing: it shows the smooth-shape pipeline works
+when the 3D form is specified, not that Claude can infer an undefined freeform shape. Output:
+`outputs/challenge_runs/challenge_10_v1/`.
+
+**Challenge 10 REV B (same day).** The founder rejected REV A as not resembling their earbud sheet:
+REV A was our own tilted-egg design, not taken from the sheet. REV B traces the sheet's main
+(speaker-side) view: 13 × 18 head, 8 × 5 stem centred 9 right of the head, 21 below the head,
+straight outer stem side 25, a smooth swept loft from the head's outer edge into the stem, a flat
+65° speaker face with an oval mesh pocket and a vent, and a stem side strip (depths estimated; shell,
+mesh holes, rear slot and bottom grille omitted). The REV A live result above does not apply to
+REV B, which has not yet been run with Claude.
+
+REV B live result: after one network failure, Claude (12,809 / 15,481 tokens) rebuilt REV B faithfully.
+Its export was first refused by the worker-vs-STEP volume check (1.09e-8 relative against 1e-8; the
+hand-built reference shows the same 1.27e-8). Founder approved 1e-6 for that first STEP save only.
+Re-exported with no new request: all checks pass; size error 0, volume ratio 1.00006, IoU 0.99994.
+

@@ -1,0 +1,11 @@
+{
+  "sheet": "C:/Users/akhil/Documents/Codex/Sketch-to-CAD/outputs/showcase/3d5e16e80be84ad7823225197a0bd54a/drawing.png",
+  "px_per_mm": 9.78,
+  "note": "Scale from the sheet's 28.2 (276 px) and 17.6 (172 px) dimensions. View directions assume third-angle orthographic views: A from -Y (nozzle side), B from +X, C from +Y (stem side), D from -X.",
+  "views": [
+    {"name": "A front (from -Y)", "box": [365, 680, 610, 1010], "right": "+X", "up": "+Z"},
+    {"name": "B side (from +X)", "box": [755, 686, 1008, 1007], "right": "+Y", "up": "+Z"},
+    {"name": "C rear (from +Y)", "box": [1218, 684, 1412, 1007], "right": "-X", "up": "+Z"},
+    {"name": "D side (from -X)", "box": [1600, 690, 1850, 1005], "right": "-Y", "up": "+Z"}
+  ]
+}
