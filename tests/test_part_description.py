@@ -154,3 +154,10 @@ def test_claude_reply_keeps_unknown_view_boxes_out_and_hollow_wall_is_asked_at_c
     saved = client.post(f"/api/describe/{first['description_id']}/revise",
                         json={"revision": 1, "digest": first["digest"], "description": fixed})
     assert saved.status_code == 200 and saved.json()["revision"] == 2
+
+
+def test_long_relations_and_notes_are_accepted_up_to_the_limits():
+    ok = described(components=[dict(DESCRIPTION["components"][0], relations="r" * 600, notes="n" * 800)])
+    assert PartDescription.model_validate(ok)
+    with pytest.raises(ValidationError):
+        PartDescription.model_validate(described(components=[dict(DESCRIPTION["components"][0], relations="r" * 601)]))

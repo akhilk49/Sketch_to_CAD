@@ -44,7 +44,7 @@ class Box(Strict):
 
 
 class Size(Strict):
-    name: str = Text(60)
+    name: str = Text(80)
     value_mm: float | None = Field(gt=0, le=10000)
     source: Source
 
@@ -62,21 +62,21 @@ class View(Strict):
 
 class Component(Strict):
     component_id: str = Field(pattern=ID)
-    name: str = Field(min_length=1, max_length=80, pattern=r"^[^\x00-\x1f\x7f]*$")
+    name: str = Field(min_length=1, max_length=120, pattern=r"^[^\x00-\x1f\x7f]*$")
     role: Role
     method: Method
     parent: str | None = Field(pattern=ID)
     sizes: list[Size] = Field(max_length=8)
-    relations: str = Text(240)
+    relations: str = Text(600)
     seen_in: list[Box] = Field(max_length=4)
     confidence: Literal["high", "medium", "low"]
-    notes: str = Text(400)
+    notes: str = Text(800)
 
 
 class Question(Strict):
     item_id: str = Field(pattern=ID)
-    text: str = Field(min_length=1, max_length=400, pattern=r"^[^\x00-\x08\x0b-\x1f\x7f]*$")
-    answer: str = Text(400)
+    text: str = Field(min_length=1, max_length=600, pattern=r"^[^\x00-\x08\x0b-\x1f\x7f]*$")
+    answer: str = Text(800)
 
 
 class Overall(Strict):
@@ -86,7 +86,7 @@ class Overall(Strict):
 
 
 class PartDescription(Strict):
-    summary: str = Text(800)
+    summary: str = Text(1200)
     overall: Overall
     hollow: Literal["solid", "hollow", "unsure"]
     wall_mm: float | None = Field(gt=0, le=1000)
@@ -161,7 +161,8 @@ main body). sizes: the few sizes that define it (diameter, depth, length, wall, 
 position and constraints in words with numbers where known ("centred on X", "coaxial with the body",
 "15 mm from the left end", "symmetric about X=0"). seen_in: the view(s) where it is drawn, with a box
 around it in image fractions. confidence: how sure you are it exists as described. notes: anything
-a reviewer should check.
+a reviewer should check. Keep each relations under about 300 characters and notes under
+about 500 (hard limits 600 and 800).
 Every size has a source: "dimensioned" = a number written on the drawing for exactly that size;
 "scaled" = taken from user-measured sketch values given below; "estimated" = your round design value
 from proportions (whole mm; a multiple of 5 above about 20 mm); "unknown" (value null) = nothing fixes
