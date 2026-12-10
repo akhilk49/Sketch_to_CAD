@@ -227,7 +227,7 @@ def create_app(storage: Path | None = None) -> FastAPI:
             import hashlib
             if hashlib.sha256(content).hexdigest() != record["drawing_sha256"]:
                 raise ValueError("The described drawing changed on disk. Describe it again.")
-            described = (parts.latest(record, description_revision, description_digest), description_revision,
+            described = (parts.ready_for_cad(parts.latest(record, description_revision, description_digest)), description_revision,
                          record["revisions"][-1]["author"])
             if record.get("measurement"):
                 measurements = json.dumps(record["measurement"]["request"])

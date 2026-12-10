@@ -116,8 +116,6 @@ class PartDescription(Strict):
                     raise ValueError("Component parents must not form a loop.")
                 seen.add(node)
                 node = parents[node]
-        if self.hollow == "hollow" and self.wall_mm is None:
-            raise ValueError("A hollow part needs a wall thickness.")
         return self
 
 
@@ -171,7 +169,7 @@ it. Never mark an estimate as dimensioned. If the drawing gives no real size at 
 unknown and one question asks for one known size.
 hollow: "hollow" only when the drawing shows a cavity, wall thickness, open end or section hatching
 that implies it (then give wall_mm); "unsure" when an enclosure-like part could be either; otherwise
-"solid". Hidden internals (bores, cavities) that are only implied: list them as cut components with
+"solid"; leave wall_mm null if nothing fixes it and ask. Hidden internals (bores, cavities) that are only implied: list them as cut components with
 confidence low and say why in notes.
 questions: at most 6, only for things that change what the part IS and cannot be read from the
 drawing (hollow or solid, which reading of an ambiguous size is meant, hidden features). answer "".
@@ -184,7 +182,14 @@ notes which view you trusted.
 def normalize_description(text: str) -> PartDescription:
     if not text or len(text.encode("utf-8")) > MAX_RECORD_BYTES:
         raise ProposalRejected("Empty/oversized part description.")
-    return PartDescription.model_validate_json(text)
+    raw = json.loads(text)
+    # A location box in a view Claude did not list is review help only: drop it rather than the reply.
+    if isinstance(raw, dict) and isinstance(raw.get("views"), list) and isinstance(raw.get("components"), list):
+        views = {v.get("view_id") for v in raw["views"] if isinstance(v, dict)}
+        for c in raw["components"]:
+            if isinstance(c, dict) and isinstance(c.get("seen_in"), list):
+                c["seen_in"] = [b for b in c["seen_in"] if isinstance(b, dict) and b.get("view_id") in views]
+    return PartDescription.model_validate(raw)
 
 
 def script_block(description: PartDescription) -> str:
@@ -252,6 +257,12 @@ def latest(record: dict, revision: int, expected_digest: str) -> PartDescription
     if revision != last["revision"] or expected_digest != last["digest"]:
         raise ValueError("This part description changed since you opened it. Reload it and review again.")
     return PartDescription.model_validate(last["description"])
+
+
+def ready_for_cad(description: PartDescription) -> PartDescription:
+    if description.hollow == "hollow" and description.wall_mm is None:  # may stay unknown while reviewing
+        raise ValueError("The description says hollow: set the wall thickness and save before writing the CAD.")
+    return description
 
 
 def revise_record(folder: Path, revision: int, expected_digest: str, edited: dict) -> dict:

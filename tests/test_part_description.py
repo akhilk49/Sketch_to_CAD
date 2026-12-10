@@ -48,7 +48,6 @@ def test_valid_description_and_prompt_block():
     ({"components": [DESCRIPTION["components"][0], dict(DESCRIPTION["components"][1], component_id="body")]}, "unique"),
     ({"components": [dict(DESCRIPTION["components"][0], parent="boss1"), dict(DESCRIPTION["components"][1])]}, "loop"),
     ({"views": [{"view_id": "v1", "kind": "front", "box": [0.5, 0.1, 0.4, 0.6]}]}, "fractions"),
-    ({"hollow": "hollow", "wall_mm": None}, "wall thickness"),
     ({"components": [dict(DESCRIPTION["components"][0], seen_in=[{"view_id": "v9", "box": [0, 0, 1, 1]}])]}, "unknown view"),
 ])
 def test_inconsistent_descriptions_are_refused(change, message_part):
@@ -135,3 +134,23 @@ def test_description_cannot_be_mixed_with_a_new_upload(client, monkeypatch):  # 
                             files={"file": (SOURCE.name, f, "image/png")})
     assert mixed.status_code == 400 and len(calls) == 1
     assert client.get("/api/describe/" + "a" * 32).status_code == 404
+
+
+def test_claude_reply_keeps_unknown_view_boxes_out_and_hollow_wall_is_asked_at_cad_time(client, monkeypatch):  # noqa: F811
+    from sketch_to_cad.ai_common import rejection_reason
+    reply = described(hollow="hollow", wall_mm=None,
+                      components=[dict(DESCRIPTION["components"][0], seen_in=[{"view_id": "persp", "box": [0, 0, 1, 1]}])])
+    assert normalize_description(json.dumps(reply)).components[0].seen_in == []
+    try:
+        PartDescription.model_validate(described(components=[dict(DESCRIPTION["components"][1], parent=None)]))
+    except ValidationError as error:
+        assert rejection_reason(error) == "it was inconsistent: At least one component must be the main body."
+    calls = []
+    first = post_describe(client, monkeypatch, calls, payload=reply).json()
+    cad = client.post("/api/interpret", data={"mode": "claude_script", "allow_api": "true", "description_id": first["description_id"],
+                                              "description_revision": "1", "description_digest": first["digest"]})
+    assert cad.status_code == 400 and "wall thickness" in cad.text and len(calls) == 1
+    fixed = dict(first["description"], wall_mm=5)        # the correction itself must still save
+    saved = client.post(f"/api/describe/{first['description_id']}/revise",
+                        json={"revision": 1, "digest": first["digest"], "description": fixed})
+    assert saved.status_code == 200 and saved.json()["revision"] == 2

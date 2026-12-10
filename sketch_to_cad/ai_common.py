@@ -27,6 +27,9 @@ def rejection_reason(error: Exception) -> str | None:
     if isinstance(error, json.JSONDecodeError):
         return "the reply was not valid JSON (it may have been cut off)."
     if isinstance(error, ValidationError):
+        whole = [item for item in error.errors() if not item["loc"] and item["type"] == "value_error"]
+        if whole:  # our own model-level consistency rules; their text names no model output beyond IDs
+            return "it was inconsistent: " + str(whole[0]["msg"]).removeprefix("Value error, ")[:200]
         fields = sorted({re.sub(r"[^A-Za-z0-9_/]", "", "/".join(str(p) for p in item["loc"]))[:60] or "root"
                          for item in error.errors()})
         return "its fields did not match the proposal format (" + ", ".join(fields[:6]) + ")."
