@@ -69,7 +69,12 @@ function renderReview(next){
   $('script-review').hidden=ir.schema_version!=='4';$('cad-plan').textContent=ir.plan||'';$('cad-code').value=ir.code||'';
   $('repair-panel').hidden=ir.schema_version!=='4'||!claudeSession;$('repair-consent').checked=false;
   $('repair-provenance').textContent=proposal.summary.startsWith('CORRECTED PROPOSAL:')?'This is an engineering-corrected session. Start fresh to test drawing-only AI generation.':'';
-  $('summary').textContent=proposal.summary;$('ir').value=JSON.stringify(ir,null,2);
+  $('summary').textContent=proposal.summary;
+  // Overall sizes the AI estimated because the drawing does not give them (its "ESTIMATE:" assumptions).
+  const sizeNames={'/width_mm':'X width','/height_mm':'Y length','/depth_mm':'Z height'};
+  const estimated=proposal.assumptions.filter(a=>sizeNames[a.field_pointer]&&a.text.trim().toUpperCase().startsWith('ESTIMATE')&&typeof ir[a.field_pointer.slice(1)]==='number');
+  $('estimates').hidden=!estimated.length;
+  $('estimates').textContent=estimated.length?'ESTIMATED BY THE AI, NOT WRITTEN ON THE DRAWING: '+estimated.map(a=>`${sizeNames[a.field_pointer]} ${ir[a.field_pointer.slice(1)]} mm`).join(', ')+'. Check these before you confirm. To change one, edit it in the dimensions below, save, then ask Claude for a repair so the script is rebuilt to your size (one paid request).':'';$('ir').value=JSON.stringify(ir,null,2);
   $('base-fields').replaceChildren();
   const baseFields=['3','4'].includes(ir.schema_version)?[['width_mm','Width X · mm'],['height_mm','Length Y · mm'],['depth_mm','Height Z · mm']]:[['width_mm','Width · mm'],['height_mm','Height · mm'],['depth_mm','Depth · mm'],['corner_radius_mm','Corner R · mm']];
   for(const [key,label] of baseFields){

@@ -490,3 +490,81 @@ Next: founder uploads challenge_02.png in real Gemini mode, reviews all eight fe
 - `scipy` is now a declared dependency (it was already installed indirectly); `uv.lock` refreshed offline, which also drops the Gemini packages removed on 7 Dec. The environment itself was not re-synced.
 - Tests: 454 pass (`tests/`), including new `tests/test_fidelity.py` and an HTTP generate test in `tests/test_measure_app.py`; experiment self-test passes when run from its own folder. Not checked: the new line and link in a real browser (showing them needs a measured Claude session, which is a paid request), and whether the numbers actually improve Claude's repairs (needs approved paid runs).
 - Next (not started): step 2, about 10 real hand sketches from the founder as a benchmark; a way to box views for scoring without sending measurements to the AI.
+
+## Hand-sketch benchmark prepared — 9 December 2026
+- Founder approved step 2. No AI request was made. Waiting on the founder: no hand sketches exist yet.
+- `examples/drawings/hand/README.md`: what to draw (10 sketches of parts that have reference CAD: 5 quick freehand views, 2 messy working sketches, 3 single perspective sketches), how to photograph and name them. `examples/benchmarks/hand_manifest.json` starts empty; Claude fills in the known size and view boxes per sketch after looking at each photo (free).
+- `scripts/run_rough_baseline.py`: `--hand` runs the hand manifest into `outputs/hand_baseline[_name]`; `--list` prints the selection and what each drawing can be scored against without any request. Every built model with recorded view boxes now also gets the outline-match score and overlay. Default (rough) selection and result keys are unchanged; `--list` shows the same 9 drawings as before.
+- Not run: the changed runner past `--list` (a real run is one paid Claude request per drawing). Its new scoring call was exercised separately on saved exports from earlier runs.
+- Finding from that check (saved Claude exports of 3 Dec, no new request): pump housing 06-overall scores outline 0.991-0.996 in all three views while its volume overlap with the reference is only 0.71-0.82, because the missing bores are invisible in outer outlines. The outline score cannot stand alone; inner lines and hidden features need their own check. Bottle 09-sketch: outline 0.96-0.98 front/side but 0.85-0.88 top (p95 5-6 mm), which points at the top-view depth as the error.
+
+## Synthetic hand-style sketch set — 9 December 2026
+- Founder asked Claude to find or create the 10 sketches instead of drawing them. Created, not found: downloaded sketches would have no reference CAD and belong to other people. No AI request was made.
+- `scripts/make_hand_style_sketches.py` writes `examples/drawings/hand/synthetic_01..10.jpg` and fills `examples/benchmarks/hand_manifest.json` (written size with its click positions, a box per flat view, reference STEP). Five quick-view sketches (A), two messy pages (B), three single perspective sketches (C); parts 04, 05, 06, 07, 09, 10. They are computer-generated and labelled so in the manifest and README; they are not hand drawings.
+- Compared with the 3 Dec "sketch" level: proportions drift across each view, each view has its own scale (within 5 %) and tilt and the views do not line up, strokes overshoot / stop short / repeat, handwriting font, 1-2 sizes, and a photo finish (uneven light, grain, page rotated up to 2.2 degrees and seen at an angle, JPEG).
+- Checked locally with the app's own measuring and outline scoring, using the recorded clicks and the TRUE reference models:
+  - Measured overall sizes are off by up to about 16 % from the true part (bottle front width 103.4 vs 89; bearing block height 52.9 vs 45; pump side width 132.8 vs 120), because the sketches themselves are out of proportion and the views disagree. On the 3 Dec set the error was about 1 mm.
+  - Outline match of the true part against its own sketch: IoU 0.76-0.95, 95 % edge gap 0.6-11 mm (16 views). So on rough sketches a correct model cannot score near 1.0; "match the sketch" and "match the intended part" are different targets, and the benchmark needs the volume score against the reference as well.
+  - Scorer failure found: `synthetic_01` top view scored IoU 0.23 for the true part. A corner gap in the drawn outline is wider than the 3 px the fill bridges, so the fill leaks and only part of the view is treated as solid. Open outlines are normal in sketches; not fixed yet (belongs with stroke clean-up, step 4).
+- `--hand --list` shows all 10 with references found. Tests: `tests/test_fidelity.py` gained a manifest check (5 pass in that file). The benchmark itself has not been run: 10 paid Claude requests, needs founder approval.
+- Limit: strokes follow the true CAD edges, so no feature is missing or misplaced the way a person would draw it. Results on this set are an optimistic estimate; real hand sketches remain the better test.
+
+## Hand-style baseline run — 9 December 2026 (founder-approved paid run)
+- `scripts/run_rough_baseline.py --hand`: one Claude CAD-scripting request per synthetic sketch, no measurements sent, no repair, proposals taken as-is. 10 requests, 128,630 input / 56,813 output tokens, 37-81 s each. Results: `outputs/hand_baseline/results.json`.
+- As the app would behave: 1 of 10 built. Nine proposals were blocked before any CAD ran, because Claude left the overall sizes it could not read empty and asked 3-5 questions each (the prompt requires this). The one that built (08, pump housing 3D sketch, two sizes written plus symmetry) had exact overall size 120 x 120 x 85 but volume IoU 0.567.
+- Claude's summaries named the right features on the blocked ones (bracket: bore, four holes, two slots, two gussets; gearbox: two through-bores, bosses, flange holes, top pad), and every blocked proposal still contained a script with estimated sizes.
+- Free follow-up, evaluation only (`scripts/eval_blocked_proposals.py hand_baseline --hand`, no AI request): each blocked script was run in the normal limited worker, its own built size taken as the declared envelope, shape checks dropped, then exported and scored. `outputs/hand_baseline/estimated_eval.json`. These are unreviewed estimates, not confirmed models.
+
+| Sketch | Style, part | Built size vs reference (mm) | Volume vs ref | IoU (centre-aligned) |
+|---|---|---|---|---|
+| 01 | A, L-bracket | 100 x 82 x 69 vs 100 x 80 x 70 | 1.02 | 0.827 |
+| 02 | A, bearing block | 120 x 70 x 43 vs 120 x 70 x 45 | 1.02 | 0.792 |
+| 03 | A, pump housing | 120 x 120 x 80 vs 120 x 120 x 85 | 1.32 | 0.612 |
+| 04 | A, spray bottle | 98.2 x 65 x 220 vs 89 x 65 x 220 | 1.04 | 0.855 |
+| 05 | A, earbud | 19.6 x 14.5 x 39 vs 20.2 x 14.9 x 38.8 | 1.05 | 0.792 |
+| 06 | B, gearbox housing | 190 x 120 x 79 vs 190 x 130 x 86 | 2.45 | 0.213 |
+| 07 | B, L-bracket | 100 x 80 x 68 vs 100 x 80 x 70 | 0.98 | 0.845 |
+| 08 | C, pump housing (built in the run itself) | 120 x 120 x 85, exact | 1.09 | 0.567 |
+| 09 | C, spray bottle | failed: script did not produce one valid solid | - | - |
+| 10 | C, earbud | 20 x 17 x 39 vs 20.2 x 14.9 x 38.8 | 1.04 | 0.665 |
+
+- Reading: (1) the first loss on rough sketches is the workflow gate, not shape understanding: 9 of 10 never reach CAD. (2) When its estimates are accepted, 9 of 10 build and overall sizes land within a few mm in most cases: Claude picked round design values rather than following the sketch's distorted proportions (the measuring tool read the same sketches up to 16 % off). (3) The largest errors are hidden internals: gearbox built solid (2.45x volume, IoU 0.21), pump housing 1.09-1.32x. (4) Perspective sketches are weakest (0.57, 0.67, one failure). (5) Outline match of these models against the sketches (0.77-0.96, apart from the known top-view fill leak on 01) is about the same as the true parts scored, so on rough sketches the outline score cannot separate a good model from the right one.
+- Caveats: one run per sketch; synthetic sketches (optimistic, see above); style C has no outline score; the centre-aligned IoU is lower than the as-built IoU where the built size differs (01: 0.860 as built).
+- Open founder decisions: let rough-sketch sessions proceed on AI-estimated overall sizes that are labelled as estimates and confirmed by the user, instead of blocking on empty sizes; how to ask about hidden internals (hollow or solid, wall thickness).
+
+## Estimated sizes allowed on rough sketches — 9 December 2026
+- Founder decision after the hand-style baseline (9 of 10 blocked on empty overall sizes): let sessions proceed on AI-estimated sizes that are labelled and confirmed by the user. Recorded in AGENTS.md.
+- `script_prompt.py`: the rule "missing overall dimensions must be null with blocking questions" is replaced by an ESTIMATED SIZES block. With at least one real size on the drawing, Claude estimates the other overall dimensions as round design values, builds to them exactly, and lists each as an assumption starting "ESTIMATE:" pointing at the field; undimensioned feature sizes are handled the same way instead of as questions. Questions are kept for choices that change what the part is (hollow or solid, hidden bores, ambiguous size), at most three. No real size at all: still null plus one blocking question.
+- App: the review shows "ESTIMATED BY THE AI, NOT WRITTEN ON THE DRAWING: ..." with the estimated overall sizes, and how to change one (edit, save, repair). Confirmation still requires accepting every assumption for that exact revision; nothing else in the consent, bounds or export checks changed.
+- Tests: 456 pass. Not measured: the effect on real requests. The same 10 sketches need a new paid run (`run_rough_baseline.py --hand v2`) to see how many now build and how they score. Not checked in a browser: the new label needs a Claude session that contains estimates.
+- Known gap: estimates can be changed only by editing the size and paying for one repair request; there is no free resize.
+
+## Hand-style run v2 with the estimates rule — 9 December 2026 (founder-approved paid run)
+- `scripts/run_rough_baseline.py --hand v2` -> `outputs/hand_baseline_v2/`. Same 10 synthetic sketches, no measurements, no repair, proposals as-is. 7 requests answered (93,478 input / 34,429 output tokens, 34-70 s each). Requests for 04, 05 and 06 failed after 21.05 s each with no reply; billing unknown. Nothing was retried.
+- The provider reported those three as "did not answer within 240 seconds" although they stopped at 21 s: three identical 21 s failures in a row look like a connection that never opened, not a slow answer. The message is misleading for that case (not fixed).
+- Of the 7 answered: 0 blocked (first run: 9 of 10 blocked), 6 built and scored, 1 CAD failure (07: script did not produce one valid solid). Every proposal carried "ESTIMATE:" assumptions for the missing overall sizes (pointing at /height_mm, /depth_mm) and for feature sizes (/code), and 2-3 questions about real unknowns (hollow or solid, counterbores, which way a size reads).
+
+| Sketch | Declared size vs reference (mm) | Volume vs ref | IoU v2 (centre-aligned) | First run (same sketch) |
+|---|---|---|---|---|
+| 01 A L-bracket | 100 x 80 x 70, exact | 1.01 | 0.932 | 0.827, estimate build |
+| 02 A bearing block | 120 x 75 x 45 vs 120 x 70 x 45 | 1.08 | 0.911 | 0.792, estimate build |
+| 03 A pump housing | 120 x 120 x 82 vs 120 x 120 x 85 | 1.29 | 0.674 | 0.612, estimate build |
+| 04 A spray bottle | request failed | - | - | 0.855, estimate build |
+| 05 A earbud | request failed | - | - | 0.792, estimate build |
+| 06 B gearbox housing | request failed | - | - | 0.213, estimate build |
+| 07 B L-bracket | 100 x 80 x 70 declared; CAD failed | - | failed | 0.845, estimate build |
+| 08 C pump housing | 120 x 120 x 85, exact | 1.33 | 0.721 | 0.567, built in the run |
+| 09 C spray bottle | 89 x 85 x 220 vs 89 x 65 x 220 | 0.95 | 0.557 | CAD failed |
+| 10 C earbud | 20 x 16 x 39 vs 20.2 x 14.9 x 38.8 | 1.17 | 0.683 | 0.665, estimate build |
+
+- Reading: the gate is gone for these sketches: what previously needed the evaluation-only build now builds in the normal path, with the estimates labelled. Size estimates are close (01 and 08 exact; the largest miss is the bottle depth read from a perspective sketch, 85 vs 65). Hidden internals are still the main loss (pump housing 1.29-1.33x volume) and Claude now asks about them. One run per sketch: differences of a few hundredths, and 07 failing this time, may be run-to-run variation.
+- Not done: 04, 05, 06 have no v2 result. Retrying them is three new paid requests and needs approval (their recorded failures must be removed from `outputs/hand_baseline_v2/results.json` first, or the runner skips them).
+
+## Hand-style run v2 completed: retry of 04, 05, 06 — 9 December 2026 (founder-approved, 3 paid requests)
+- The three failed records were moved to `outputs/hand_baseline_v2/failed_requests_first_attempt.json`; the runner then ran only those sketches. All three answered (40,062 input / 20,569 output tokens, 56-85 s) and built.
+  - 04 A spray bottle: 95 x 65 x 220 declared vs 89 x 65 x 220; volume 0.96x; IoU 0.790 (first run estimate build 0.855).
+  - 05 A earbud: 20 x 15 x 39 vs 20.2 x 14.9 x 38.8; volume 1.13x; IoU 0.722 (0.792).
+  - 06 B gearbox housing: 190 x 120 x 85 vs 190 x 130 x 86; volume 2.62x; IoU 0.227 (0.213). Built solid; Claude's first question was whether it should be hollow and with what wall thickness.
+- v2 totals over the 10 sketches: 0 blocked, 9 built and scored, 1 CAD failure (07). IoU of the nine built: 0.23-0.93, mean 0.691 (0.622 counting the failure as 0). 13 requests made in total for v2 (3 without reply), answered ones 133,540 input / 54,998 output tokens.
+- First run for comparison: 1 of 10 built in the normal path (IoU 0.567); its other scores exist only through the evaluation-only build.
+- Reading: per-sketch scores moved both ways between the runs (01, 02, 03, 08, 10 up; 04, 05 down; 07 built then failed; 09 failed then built), so with one run each the estimates rule shows no clear change in shape quality. Its measured effect is that sketches now reach CAD. The lowest scores are still the parts with hidden cavities (gearbox 2.62x volume, pump housing about 1.3x) and the perspective sketches. Every v2 proposal for those cavity parts asked the hollow-or-solid question, and the baseline leaves questions unanswered, so these scores understate what a user who answers would get.

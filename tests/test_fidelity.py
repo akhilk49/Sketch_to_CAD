@@ -80,3 +80,23 @@ def test_repair_receives_measured_mismatch_for_the_exact_generated_mesh(tmp_path
     assert result["drawing_fidelity_included"] and captured[0]["fidelity_overlay"].startswith(b"\x89PNG")
     assert view["model_size_mm"][0] == pytest.approx(20, abs=0.3) and view["drawn_only_percent"] > 25
     assert len(model["fidelity_overlay_sha256"]) == 64
+
+
+def test_hand_manifest_entries_are_usable_measuring_requests():
+    """Every recorded sketch exists and its clicks/boxes are valid app measuring input inside the image."""
+    from pathlib import Path
+    from sketch_to_cad.sketch_measure import MeasureRequest
+    root = Path(__file__).resolve().parents[1]
+    manifest = json.loads((root / "examples/benchmarks/hand_manifest.json").read_text(encoding="utf-8"))
+    assert len(manifest) >= 10
+    for key, entry in manifest.items():
+        with Image.open(root / entry["file"]) as image:
+            width, height = image.size
+        assert entry["dimensions"], key
+        for name, box in entry.get("view_boxes", {}).items():
+            assert name in {"front", "side", "top"} and box[2] <= width and box[3] <= height, key
+        if entry.get("view_boxes"):
+            dim = entry["dimensions"][0]
+            MeasureRequest.model_validate_json(json.dumps({
+                "known_p1": dim["p1"], "known_p2": dim["p2"], "known_mm": dim["value_mm"],
+                "views": [{"view": {"side": "right_side"}.get(n, n), "box": b} for n, b in entry["view_boxes"].items()]}))

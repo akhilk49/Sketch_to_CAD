@@ -308,3 +308,13 @@ def test_fused_smooth_lofts_export_with_the_first_step_save_tolerance(tmp_path):
     report = script_runner.export_script_bundle(spec, tmp_path / "swept")
     assert report["stl"]["closed_consistently_oriented"] and report["cad"]["solid_count"] == 1
     assert math.isclose(report["cad"]["volume_mm3"], report["step_round_trip"]["volume_mm3"], rel_tol=1e-6)
+
+
+def test_rough_sketch_sizes_are_estimated_and_labelled_not_blocked():
+    """Founder decision 9 Dec 2026: missing overall sizes become labelled estimates the user confirms."""
+    from sketch_to_cad.script_prompt import script_prompt
+    prompt = script_prompt()
+    assert "Missing overall dimensions must be null with blocking questions" not in prompt
+    assert 'starts with "ESTIMATE:"' in prompt and "do NOT leave the others null" in prompt
+    assert "Never call an estimate measured" in prompt
+    assert "NO real size at all" in prompt and "one blocking question" in prompt     # no scale: still ask

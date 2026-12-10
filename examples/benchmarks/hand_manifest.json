@@ -1,0 +1,353 @@
+{
+  "synthetic-01": {
+    "origin": "SYNTHETIC hand-style sketch, computer-generated from the reference CAD; not drawn by a person",
+    "style": "A",
+    "part": "L bracket",
+    "reference_step": "outputs/reference/challenge_05/blank.step",
+    "file": "examples/drawings/hand/synthetic_01.jpg",
+    "dimensions": [
+      {
+        "value_mm": 100.0,
+        "axis": "X",
+        "view": "front",
+        "p1": [
+          320.4,
+          729.9
+        ],
+        "p2": [
+          995.3,
+          719.5
+        ]
+      }
+    ],
+    "view_boxes": {
+      "front": [
+        272,
+        221,
+        1036,
+        780
+      ],
+      "side": [
+        1161,
+        279,
+        1787,
+        818
+      ],
+      "top": [
+        256,
+        820,
+        1025,
+        1469
+      ]
+    }
+  },
+  "synthetic-02": {
+    "origin": "SYNTHETIC hand-style sketch, computer-generated from the reference CAD; not drawn by a person",
+    "style": "A",
+    "part": "bearing block",
+    "reference_step": "outputs/reference/challenge_04/blank.step",
+    "file": "examples/drawings/hand/synthetic_02.jpg",
+    "dimensions": [
+      {
+        "value_mm": 120.0,
+        "axis": "X",
+        "view": "front",
+        "p1": [
+          274.5,
+          570.0
+        ],
+        "p2": [
+          1199.2,
+          621.6
+        ]
+      }
+    ],
+    "view_boxes": {
+      "front": [
+        247,
+        208,
+        1241,
+        648
+      ],
+      "top": [
+        214,
+        711,
+        1172,
+        1329
+      ]
+    }
+  },
+  "synthetic-03": {
+    "origin": "SYNTHETIC hand-style sketch, computer-generated from the reference CAD; not drawn by a person",
+    "style": "A",
+    "part": "pump housing",
+    "reference_step": "outputs/reference/challenge_06/blank.step",
+    "file": "examples/drawings/hand/synthetic_03.jpg",
+    "dimensions": [
+      {
+        "value_mm": 120.0,
+        "axis": "X",
+        "view": "front",
+        "p1": [
+          277.2,
+          662.9
+        ],
+        "p2": [
+          870.6,
+          678.7
+        ]
+      }
+    ],
+    "view_boxes": {
+      "front": [
+        226,
+        222,
+        913,
+        707
+      ],
+      "side": [
+        1034,
+        221,
+        1764,
+        742
+      ],
+      "top": [
+        186,
+        824,
+        886,
+        1491
+      ]
+    }
+  },
+  "synthetic-04": {
+    "origin": "SYNTHETIC hand-style sketch, computer-generated from the reference CAD; not drawn by a person",
+    "style": "A",
+    "part": "spray bottle",
+    "reference_step": "outputs/reference/challenge_09/blank.step",
+    "file": "examples/drawings/hand/synthetic_04.jpg",
+    "dimensions": [
+      {
+        "value_mm": 220.0,
+        "axis": "Z",
+        "view": "front",
+        "p1": [
+          290.2,
+          287.0
+        ],
+        "p2": [
+          312.0,
+          1102.9
+        ]
+      }
+    ],
+    "view_boxes": {
+      "front": [
+        254,
+        251,
+        684,
+        1135
+      ],
+      "side": [
+        744,
+        256,
+        1075,
+        1124
+      ]
+    }
+  },
+  "synthetic-05": {
+    "origin": "SYNTHETIC hand-style sketch, computer-generated from the reference CAD; not drawn by a person",
+    "style": "A",
+    "part": "earbud",
+    "reference_step": "outputs/reference/challenge_10/blank.step",
+    "file": "examples/drawings/hand/synthetic_05.jpg",
+    "dimensions": [
+      {
+        "value_mm": 38.8,
+        "axis": "Z",
+        "view": "front",
+        "p1": [
+          310.2,
+          280.5
+        ],
+        "p2": [
+          306.8,
+          1015.8
+        ]
+      }
+    ],
+    "view_boxes": {
+      "front": [
+        274,
+        254,
+        717,
+        1044
+      ],
+      "side": [
+        863,
+        221,
+        1203,
+        1040
+      ],
+      "top": [
+        254,
+        1156,
+        714,
+        1502
+      ]
+    }
+  },
+  "synthetic-06": {
+    "origin": "SYNTHETIC hand-style sketch, computer-generated from the reference CAD; not drawn by a person",
+    "style": "B",
+    "part": "gearbox housing",
+    "reference_step": "outputs/reference/challenge_07/blank.step",
+    "file": "examples/drawings/hand/synthetic_06.jpg",
+    "dimensions": [
+      {
+        "value_mm": 190.0,
+        "axis": "X",
+        "view": "front",
+        "p1": [
+          259.2,
+          626.4
+        ],
+        "p2": [
+          1094.1,
+          647.2
+        ]
+      }
+    ],
+    "view_boxes": {
+      "front": [
+        230,
+        232,
+        1120,
+        673
+      ],
+      "side": [
+        1277,
+        233,
+        1928,
+        695
+      ],
+      "top": [
+        222,
+        773,
+        1178,
+        1408
+      ]
+    }
+  },
+  "synthetic-07": {
+    "origin": "SYNTHETIC hand-style sketch, computer-generated from the reference CAD; not drawn by a person",
+    "style": "B",
+    "part": "L bracket",
+    "reference_step": "outputs/reference/challenge_05/blank.step",
+    "file": "examples/drawings/hand/synthetic_07.jpg",
+    "dimensions": [
+      {
+        "value_mm": 100.0,
+        "axis": "X",
+        "view": "front",
+        "p1": [
+          284.6,
+          747.7
+        ],
+        "p2": [
+          988.5,
+          767.4
+        ]
+      }
+    ],
+    "view_boxes": {
+      "front": [
+        245,
+        251,
+        1025,
+        793
+      ],
+      "side": [
+        1104,
+        262,
+        1731,
+        797
+      ],
+      "top": [
+        240,
+        854,
+        998,
+        1515
+      ]
+    }
+  },
+  "synthetic-08": {
+    "origin": "SYNTHETIC hand-style sketch, computer-generated from the reference CAD; not drawn by a person",
+    "style": "C",
+    "part": "pump housing",
+    "reference_step": "outputs/reference/challenge_06/blank.step",
+    "file": "examples/drawings/hand/synthetic_08.jpg",
+    "dimensions": [
+      {
+        "value_mm": 120.0,
+        "axis": "X",
+        "view": "perspective",
+        "p1": [
+          568.4,
+          1001.9
+        ],
+        "p2": [
+          1202.2,
+          1375.1
+        ],
+        "note": "foreshortened: not a true scale"
+      }
+    ]
+  },
+  "synthetic-09": {
+    "origin": "SYNTHETIC hand-style sketch, computer-generated from the reference CAD; not drawn by a person",
+    "style": "C",
+    "part": "spray bottle",
+    "reference_step": "outputs/reference/challenge_09/blank.step",
+    "file": "examples/drawings/hand/synthetic_09.jpg",
+    "dimensions": [
+      {
+        "value_mm": 89.0,
+        "axis": "X",
+        "view": "perspective",
+        "p1": [
+          985.2,
+          1264.0
+        ],
+        "p2": [
+          1294.0,
+          1386.4
+        ],
+        "note": "foreshortened: not a true scale"
+      }
+    ]
+  },
+  "synthetic-10": {
+    "origin": "SYNTHETIC hand-style sketch, computer-generated from the reference CAD; not drawn by a person",
+    "style": "C",
+    "part": "earbud",
+    "reference_step": "outputs/reference/challenge_10/blank.step",
+    "file": "examples/drawings/hand/synthetic_10.jpg",
+    "dimensions": [
+      {
+        "value_mm": 20.217,
+        "axis": "X",
+        "view": "perspective",
+        "p1": [
+          910.5,
+          1259.0
+        ],
+        "p2": [
+          1252.2,
+          1437.7
+        ],
+        "note": "foreshortened: not a true scale"
+      }
+    ]
+  }
+}

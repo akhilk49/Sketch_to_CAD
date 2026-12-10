@@ -208,3 +208,7 @@ hundredths are within likely run-to-run variation.
    100 × 60 outline measured as 99.9 × 59.8 mm.
 3. DONE 3 Dec 2026: compared with and without measurements (table above). Mixed result; prompt
    wording for measured values needs the change suggested above before measurements help.
+
+## Estimated sizes (9 December 2026)
+
+A rough sketch with one or two written sizes no longer stops at questions about the missing overall sizes. Claude estimates them as round design values and lists each as an assumption starting "ESTIMATE:"; the review shows them as AI estimates for you to accept or change before confirming. A sketch with no real size at all is still asked for one. See PROGRESS.md for the baseline that led to this.

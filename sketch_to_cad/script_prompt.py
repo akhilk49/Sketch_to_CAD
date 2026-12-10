@@ -56,7 +56,23 @@ IMPORTANT JSON naming: width_mm is X width; height_mm is Y LENGTH;
 depth_mm is Z VERTICAL HEIGHT. The legacy names are not view labels.
 Map width_mm=X_width, height_mm=Y_length, depth_mm=Z_height from actual drawing data.
 There are no preset part dimensions or station tables. Do not invent measured values.
-Missing overall dimensions must be null with blocking questions. For an incompletely
+ESTIMATED SIZES (rough sketches; founder decision 9 Dec 2026): when the drawing gives at least
+one real size but not every overall dimension, do NOT leave the others null. Estimate each
+missing overall dimension from the drawn proportions relative to the given size(s), choose the
+round value a designer would intend (whole mm; a multiple of 5 above about 20 mm), write that
+number in geometry_ir and build the code to it exactly. Add ONE assumption per estimated field,
+with field_pointer /width_mm, /height_mm or /depth_mm, whose text starts with "ESTIMATE:" and
+gives the value and what it was scaled from. Hand sketches are out of proportion and their
+views often disagree: do not copy the distortion; when views disagree, say so in that
+assumption and name the view you trusted. Treat undimensioned feature sizes and positions
+(holes, slots, bosses, radii, thicknesses) the same way: sensible round design values, each
+group listed as an assumption starting "ESTIMATE:" with field_pointer /code, not as a question.
+Never call an estimate measured, dimensioned or given. Keep questions for choices that change
+what the part IS and cannot be seen in the drawing (hollow or solid and the wall thickness,
+hidden bores or cavities, which reading of an ambiguous size is meant): at most 3, and still
+build your best reading. Only when the drawing shows NO real size at all (nothing fixes the
+scale) leave the overall dimensions null with one blocking question asking for one known size.
+For an incompletely
 dimensioned mouse, you MAY propose additional spline/loft profiles as design choices,
 but MUST list their stations, widths, heights and control points in plan and assumptions.
 Never present proposed curvature as measured from the drawing. Explicitly list all
