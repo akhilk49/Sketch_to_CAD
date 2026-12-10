@@ -72,10 +72,13 @@ class ClaudeScriptProvider:
     provider_name = "Anthropic"
     label = "claude-script"
 
-    def __init__(self, *, allow_api: bool = False, model: str | None = None, client_factory=None, measurements=None):
+    def __init__(self, *, allow_api: bool = False, model: str | None = None, client_factory=None, measurements=None,
+                 description=None):
         if not allow_api:
             raise ValueError("Explicit consent to upload this drawing and make a billable Claude request is required.")
         self.measurements = measurements  # optional result of sketch_measure.measure_drawing
+        # optional (PartDescription, revision, author) the user confirmed in the describe-first step
+        self.description = description
         config = settings()
         self.api_key = config.get("ANTHROPIC_API_KEY", "")
         if not self.api_key:
@@ -87,7 +90,8 @@ class ClaudeScriptProvider:
         self.last_request_metrics = {}
 
     def request_prompt(self):
-        return measured_prompt(self.measurements)
+        from .part_description import script_block
+        return measured_prompt(self.measurements) + (script_block(self.description[0]) if self.description else "")
 
     def request_schema(self):
         return claude_schema(script_response_schema())
@@ -100,7 +104,14 @@ class ClaudeScriptProvider:
 
     def normalize(self, text):
         proposal = normalize_script_response(text, self.model, provider_prefix=self.label, evidence_source="claude_vision")
-        return add_measurement_evidence(proposal, self.measurements)
+        proposal = add_measurement_evidence(proposal, self.measurements)
+        if self.description:
+            from .part_description import evidence_lines
+            data = proposal.model_dump(mode="json")
+            data["evidence"] = ([{"field_pointer": "/plan", "description": line, "source": "part_description"}
+                                 for line in evidence_lines(*self.description)] + data["evidence"])[:100]
+            proposal = Interpretation.model_validate(data)
+        return proposal
 
     def request_content(self, content, mime):
         blocks = [{"type": "image", "source": {"type": "base64", "media_type": mime,
@@ -194,3 +205,21 @@ class ClaudeRepairProvider(ClaudeScriptProvider):
         from .ai_repair import finish_repair_proposal
         proposal = normalize_script_response(text, self.model, provider_prefix="claude-script", evidence_source="claude_vision")
         return finish_repair_proposal(proposal, self.context, f"claude-script-repair:{self.model}")
+
+
+class ClaudeDescribeProvider(ClaudeScriptProvider):
+    """First request of the describe-first flow: what the part is, no CAD code."""
+    label = "claude-describe"
+
+    def request_prompt(self):
+        from .part_description import description_prompt
+        from .sketch_measure import measurement_prompt
+        return description_prompt() + (measurement_prompt(self.measurements) if self.measurements else "")
+
+    def request_schema(self):
+        from .part_description import description_schema
+        return claude_schema(description_schema())
+
+    def normalize(self, text):
+        from .part_description import normalize_description
+        return normalize_description(text)

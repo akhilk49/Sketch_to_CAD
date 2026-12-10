@@ -96,3 +96,9 @@ For a metadata-only diagnostic: `.\.venv\Scripts\python.exe -m sketch_to_cad.gem
 
 Restart and refresh the showcase after updating. **Review mouse loft proposal** creates an unconfirmed v3 session using explicit engineering cross-sections; it performs no pixel analysis or Gemini call. Review section cards and assumptions, edit section values through Advanced Geometry IR if needed, save corrections, confirm and generate. See [LOFTED_BODY.md](LOFTED_BODY.md). This does not silently replace or resolve an earlier blocked organic-surface interpretation. Existing Gemini analysis retains the v2 rounded-solid/cuts scope.
 
+
+## Describe part first (rough sketches)
+1. Choose the drawing, optionally measure it, tick the request notice, click **Describe part first · then write CAD**. This is one paid Claude request; it returns no CAD.
+2. Check the description drawn over your sketch: each component, how it is made, its sizes and where each number came from, solid or hollow, and the questions. Fix anything wrong, add missing parts, click **Save description changes**.
+3. Tick the second request notice and click **Write CAD from this description** (second paid request). Then review, confirm and generate as usual.
+A saved description reopens with `?description=<id>`.

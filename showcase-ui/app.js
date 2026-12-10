@@ -5,9 +5,12 @@ const $ = id => document.getElementById(id);
 let config, sessionId, review, selectedFile, sampleSelected=false, dirty=false, busy=false;
 let scene, camera, renderer, controls, object;
 let repairUsed=0,repairLimit=3;
+let descId=null,descRecord=null,descDraft=null,descDirty=false,descImage=null;
 const status = (text, error=false) => {$('status').textContent=text; $('status').classList.toggle('error',error);};
 function buttons(){
-  $('analyze').disabled=busy;
+  $('analyze').disabled=busy;$('describe').disabled=busy;
+  for(const el of document.querySelectorAll('#describe-content input, #describe-content select, #describe-content button'))el.disabled=busy;
+  if(descRecord){$('describe-save').disabled=busy||!descDirty;$('describe-write').disabled=busy||descDirty||!$('describe-consent').checked;}
   for(const id of ['measure-open','measure-clear','repair-feedback','repair-consent','mouse-drawing','cad-code','mouse-loft','sample','drawing','mode','api-consent','accept','ir'])$(id).disabled=busy;
   for(const input of document.querySelectorAll('#base-fields input, #questions input'))input.disabled=busy;
   $('save').disabled=busy || !review || !dirty;
@@ -29,7 +32,7 @@ async function run(message, action){
 function markDirty(){dirty=true;$('accept').checked=false;buttons();status('Corrections pending. Save as a new revision, then review and confirm again.');}
 function clearModel(){if(object){scene.remove(object);object.geometry.dispose();object.material.dispose();object=null;}$('empty-view').hidden=false;$('downloads').hidden=true;$('fidelity').hidden=true;$('dimensions').textContent='—';$('volume').textContent='—';$('validity').textContent='Not generated';$('model-state').textContent='Awaiting confirmed geometry';}
 function rememberSession(){const url=new URL(location.href);if(sessionId)url.searchParams.set('session',sessionId);else url.searchParams.delete('session');history.replaceState(null,'',url);}
-function clearSession(){sessionId=null;queueMicrotask(()=>updateMeasureBox());repairUsed=0;repairLimit=3;rememberSession();review=null;dirty=false;$('review-content').hidden=true;$('review-empty').hidden=false;$('revision').textContent='No proposal';$('step2').classList.remove('active');$('step3').classList.remove('active');clearModel();buttons();}
+function clearSession(){clearDescription();sessionId=null;queueMicrotask(()=>updateMeasureBox());repairUsed=0;repairLimit=3;rememberSession();review=null;dirty=false;$('review-content').hidden=true;$('review-empty').hidden=false;$('revision').textContent='No proposal';$('step2').classList.remove('active');$('step3').classList.remove('active');clearModel();buttons();}
 function showSource(url,name){$('source-image').src=url;$('source-name').textContent=name;$('source-preview').hidden=false;resetMeasure();}
 $('drawing').addEventListener('change',()=>{selectedFile=$('drawing').files[0];sampleSelected=false;clearSession();if(selectedFile)showSource(URL.createObjectURL(selectedFile),selectedFile.name);});
 $('sample').onclick=()=>{selectedFile=null;sampleSelected=true;$('drawing').value='';clearSession();showSource('/api/sample','Sample · dimensioned enclosure drawing');status('Sample selected. Choose Claude for actual image interpretation or a clearly labeled mock preset.');};
@@ -245,6 +248,100 @@ $('measure-open').onclick=()=>{
   img.src=selectedFile?URL.createObjectURL(selectedFile):'/api/sample';
 };
 window.addEventListener('resize',()=>{if(mImage&&!$('measure-dialog').hidden)mFit();});
+
+// ---- Describe first: Claude lists what the part is (no CAD); the user corrects it; then CAD is written. ----
+const SOURCES={dimensioned:'written on drawing',scaled:'scaled from measuring',estimated:'AI estimate',unknown:'unknown'};
+const ROLES={main_body:'Main body',added:'Added (boss, rib, stem…)',cut:'Cut (hole, pocket, cavity…)',edge_treatment:'Fillet / chamfer'};
+const METHODS=['extrude','revolve','loft','sweep','box','cylinder','sphere','shell','hole','pocket','slot','fillet','chamfer','other'];
+const PALETTE=['#7b5cff','#0a9e6e','#d17a00','#d6336c','#1c7ed6','#5c940d','#ae3ec9','#e8590c'];
+function clearDescription(){descId=null;descRecord=null;descDraft=null;descDirty=false;descImage=null;$('describe-content').hidden=true;
+  const url=new URL(location.href);url.searchParams.delete('description');history.replaceState(null,'',url);}
+function descChanged(){descDirty=true;$('describe-consent').checked=false;descDraw();buttons();status('Description changes pending. Save them, then write the CAD.');}
+function el(tag,props={},...children){const e=document.createElement(tag);Object.assign(e,props);e.append(...children);return e;}
+function select(options,value,onchange){const s=el('select');for(const [v,t] of options)s.append(el('option',{value:v,textContent:t}));s.value=value;s.onchange=()=>onchange(s.value);return s;}
+function numberInput(value,onchange){const i=el('input',{type:'number',step:'any',min:'0',value:value??''});i.oninput=()=>onchange(i.value===''?null:Number(i.value));return i;}
+function textInput(value,onchange,placeholder=''){const i=el('input',{value:value??'',placeholder});i.oninput=()=>onchange(i.value);return i;}
+function sizeRow(size){
+  return el('div',{className:'row'},textInput(size.name,v=>{size.name=v;descChanged();},'size name'),
+    numberInput(size.value_mm,v=>{size.value_mm=v;if(v!==null&&size.source==='unknown')size.source='estimated';descChanged();}),
+    select(Object.entries(SOURCES),size.source,v=>{size.source=v;descChanged();}));
+}
+function renderDescription(record){
+  descRecord=record;descDraft=structuredClone(record.description);descDirty=false;$('describe-consent').checked=false;
+  $('describe-content').hidden=false;$('review-empty').hidden=true;$('step2').classList.add('active');
+  $('revision').textContent=`Description revision ${record.revision} · ${record.author==='user'?'your edits':'from '+record.author}`;
+  const url=new URL(location.href);url.searchParams.set('description',descId);history.replaceState(null,'',url);
+  const d=descDraft;$('describe-summary').textContent=d.summary;
+  $('describe-overall').replaceChildren();
+  for(const [key,label] of [['width_mm','Width X'],['height_mm','Length Y'],['depth_mm','Height Z']]){
+    const size=d.overall[key];
+    const wrap=el('label',{textContent:label+' · mm'},numberInput(size.value_mm,v=>{size.value_mm=v;if(v!==null&&size.source==='unknown')size.source='estimated';descChanged();}),
+      select(Object.entries(SOURCES),size.source,v=>{size.source=v;descChanged();}));
+    $('describe-overall').append(wrap);
+  }
+  $('describe-hollow').value=d.hollow;$('describe-wall').value=d.wall_mm??'';
+  $('describe-hollow').onchange=()=>{d.hollow=$('describe-hollow').value;descChanged();};
+  $('describe-wall').oninput=()=>{d.wall_mm=$('describe-wall').value===''?null:Number($('describe-wall').value);descChanged();};
+  renderComponents();
+  $('describe-questions').replaceChildren();$('describe-questions-title').hidden=!d.questions.length;
+  for(const q of d.questions)$('describe-questions').append(el('label',{className:'feature-card',textContent:q.text},textInput(q.answer,v=>{q.answer=v;descChanged();},'Your answer')));
+  const img=new Image();img.onload=()=>{descImage=img;descDraw();};img.src=`/api/describe/${descId}/drawing`;
+  buttons();
+}
+function renderComponents(){
+  const d=descDraft;$('describe-components').replaceChildren();$('describe-count').textContent=`(${d.components.length})`;
+  d.components.forEach((c,i)=>{
+    const card=el('div',{className:'feature-card'});
+    const head=el('b',{},el('span',{className:'swatch',style:`background:${PALETTE[i%PALETTE.length]}`}),`${c.component_id} · confidence ${c.confidence}`);
+    const others=[['','(none: sits on nothing)'],...d.components.filter(o=>o!==c).map(o=>[o.component_id,o.name])];
+    card.append(head,
+      textInput(c.name,v=>{c.name=v;descChanged();},'name'),
+      select(Object.entries(ROLES),c.role,v=>{c.role=v;descChanged();}),
+      select(METHODS.map(m=>[m,'made by: '+m]),c.method,v=>{c.method=v;descChanged();}),
+      el('span',{className:'size-source',textContent:'Sits on / cut from'}),select(others,c.parent??'',v=>{c.parent=v||null;descChanged();}),
+      el('span',{className:'size-source',textContent:'Sizes (name · mm · where the number came from)'}),...c.sizes.map(sizeRow),
+      textInput(c.relations,v=>{c.relations=v;descChanged();},'position, e.g. centred on X, 15 mm from left end'),
+      textInput(c.notes,v=>{c.notes=v;descChanged();},'notes'));
+    const add=el('button',{className:'secondary',textContent:'Add size'});add.onclick=()=>{if(c.sizes.length>=8)return;c.sizes.push({name:'',value_mm:null,source:'estimated'});renderComponents();descChanged();};
+    const remove=el('button',{className:'secondary',textContent:'Remove component'});
+    remove.onclick=()=>{d.components.splice(i,1);for(const o of d.components)if(o.parent===c.component_id)o.parent=null;renderComponents();descChanged();};
+    card.append(add,remove);$('describe-components').append(card);
+  });
+}
+function descDraw(){
+  const c=$('describe-canvas');if(!descImage||!descDraft)return;
+  const w=Math.min(descImage.naturalWidth,1200),h=Math.round(descImage.naturalHeight*w/descImage.naturalWidth);c.width=w;c.height=h;
+  const g=c.getContext('2d');g.drawImage(descImage,0,0,w,h);g.lineWidth=2;g.font='600 14px Segoe UI, Arial';
+  const label=(text,x,y,color)=>{const m=g.measureText(text).width;g.fillStyle='#ffffffdd';g.fillRect(x,y-15,m+8,19);g.fillStyle=color;g.fillText(text,x+4,y);};
+  for(const v of descDraft.views){const [x0,y0,x1,y1]=v.box;g.strokeStyle='#868e96';g.setLineDash([6,4]);g.strokeRect(x0*w,y0*h,(x1-x0)*w,(y1-y0)*h);g.setLineDash([]);label(v.kind.replace('_',' '),x0*w+2,y0*h+16,'#495057');}
+  descDraft.components.forEach((comp,i)=>{const color=PALETTE[i%PALETTE.length];
+    for(const s of comp.seen_in){const [x0,y0,x1,y1]=s.box;g.strokeStyle=color;g.strokeRect(x0*w,y0*h,(x1-x0)*w,(y1-y0)*h);label(comp.name||comp.component_id,x0*w,y1*h+16>h?y0*h-4:y1*h+16,color);}});
+}
+$('describe-add').onclick=()=>{if(descDraft.components.length>=24)return;let n=descDraft.components.length+1;while(descDraft.components.some(c=>c.component_id==='user'+n))n++;
+  descDraft.components.push({component_id:'user'+n,name:'',role:'added',method:'other',parent:descDraft.components.find(c=>c.role==='main_body')?.component_id??null,sizes:[],relations:'',seen_in:[],confidence:'high',notes:'Added by user'});renderComponents();descChanged();};
+$('describe-consent').onchange=buttons;
+$('describe').onclick=()=>run('Asking Claude to describe the part (no CAD yet)… this can take a few minutes.',async()=>{
+  if(!selectedFile&&!sampleSelected)throw new Error('Choose a drawing first.');
+  if(!$('api-consent').checked)throw new Error('Accept the drawing upload and API request notice first.');
+  const form=new FormData();form.set('use_sample',sampleSelected?'true':'false');form.set('allow_api','true');if(selectedFile)form.set('file',selectedFile);
+  if(measureRequest)form.set('measurements',JSON.stringify(measureRequest));
+  const data=await request('/api/describe',{method:'POST',body:form});
+  clearSession();descId=data.description_id;renderDescription(data);$('api-consent').checked=false;
+  status('Description ready. Check every component, size and question on the drawing, correct what is wrong, save, then write the CAD.');
+});
+$('describe-save').onclick=()=>run('Saving description changes…',async()=>{
+  const data=await post(`/api/describe/${descId}/revise`,{revision:descRecord.revision,digest:descRecord.digest,description:descDraft});
+  renderDescription(data);status('Description saved. Allow one request and write the CAD when it is right.');
+});
+$('describe-write').onclick=()=>run('Asking Claude to write CAD from your confirmed description… AI requests can take up to 4 minutes.',async()=>{
+  if(descDirty||!$('describe-consent').checked)throw new Error('Save your changes and allow the request first.');
+  const form=new FormData();form.set('mode','claude_script');form.set('allow_api','true');form.set('description_id',descId);
+  form.set('description_revision',String(descRecord.revision));form.set('description_digest',descRecord.digest);
+  const data=await request('/api/interpret',{method:'POST',body:form});
+  const drawingUrl=`/api/describe/${descId}/drawing`;clearSession();showSource(drawingUrl,'Described drawing');
+  sessionId=data.session_id;renderReview(data.review);$('step2').classList.add('active');
+  status('CAD proposal ready, built from your description. Review the plan and assumptions before confirming.');
+});
 function initViewer(){
   const container=$('viewport');scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(35,1,.01,10000);camera.up.set(0,0,1);camera.position.set(145,-165,140);
   try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});}catch{status('WebGL is unavailable in this browser. CAD exports still work; try a browser with hardware acceleration.',true);return;}
@@ -260,7 +357,13 @@ $('fit').onclick=fit;$('wire').onclick=()=>{if(object)object.material.wireframe=
 initViewer();
 try{
   config=await request('/api/config');$('connection').textContent=config.claude_configured?`Claude · ${config.claude_model}`:'Claude key needed';
-  const saved=new URL(location.href).searchParams.get('session');
+  const saved=new URL(location.href).searchParams.get('session'),savedDescription=new URL(location.href).searchParams.get('description');
+  if(!saved&&savedDescription){
+    if(!/^[a-f0-9]{32}$/.test(savedDescription))throw new Error('Invalid saved description link.');
+    descId=savedDescription;renderDescription(await request(`/api/describe/${savedDescription}`));
+    showSource(`/api/describe/${savedDescription}/drawing`,'Described drawing');descId=savedDescription;
+    status('Saved part description restored. Check it, save changes, then write the CAD.');
+  }
   if(saved){
     if(!/^[a-f0-9]{32}$/.test(saved))throw new Error('Invalid saved session link.');
     const restored=await request(`/api/sessions/${saved}`);

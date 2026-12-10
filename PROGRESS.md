@@ -568,3 +568,43 @@ Next: founder uploads challenge_02.png in real Gemini mode, reviews all eight fe
 - v2 totals over the 10 sketches: 0 blocked, 9 built and scored, 1 CAD failure (07). IoU of the nine built: 0.23-0.93, mean 0.691 (0.622 counting the failure as 0). 13 requests made in total for v2 (3 without reply), answered ones 133,540 input / 54,998 output tokens.
 - First run for comparison: 1 of 10 built in the normal path (IoU 0.567); its other scores exist only through the evaluation-only build.
 - Reading: per-sketch scores moved both ways between the runs (01, 02, 03, 08, 10 up; 04, 05 down; 07 built then failed; 09 failed then built), so with one run each the estimates rule shows no clear change in shape quality. Its measured effect is that sketches now reach CAD. The lowest scores are still the parts with hidden cavities (gearbox 2.62x volume, pump housing about 1.3x) and the perspective sketches. Every v2 proposal for those cavity parts asked the hollow-or-solid question, and the baseline leaves questions unanswered, so these scores understate what a user who answers would get.
+
+## Describe-first flow for rough sketches (step 3) — 10 December 2026
+
+Founder asked to start step 3. Implemented, not yet tried with a live request.
+- `sketch_to_cad/part_description.py`: the part description format (summary; overall X/Y/Z sizes, each labelled dimensioned / scaled / estimated / unknown; solid / hollow / unsure plus wall; views with image-fraction boxes; up to 24 components with role, method, parent, sizes, relations, where drawn, confidence, notes; up to 6 questions with answers). Validation refuses unknown parents, parent loops, duplicate IDs, boxes outside the image, no main body, and hollow without a wall.
+- Request 1 (`ClaudeDescribeProvider`, `POST /api/describe`): drawing (plus measurements, if made) → description only, no code. Saved in `outputs/showcase/descriptions/<id>/description.json` with append-only revisions; request metrics are kept even when the reply is refused.
+- Review: the app draws views and components over the drawing, and the user edits names, roles, methods, parents, sizes and their sources, solid/hollow, wall, answers; adds or removes components. Saves are new revisions; stale pages are refused.
+- Request 2 (`POST /api/interpret` with `description_id`, revision and digest): uses only the stored drawing and measurements, and only the latest revision the user saw. The prompt gains a CONFIRMED PART DESCRIPTION block, and the review evidence records which revision it was built from. From there the existing review → confirm → generate → repair flow is unchanged. The session keeps `part_description.json`.
+- "Analyze drawing (CAD in one step)" is unchanged.
+- Tests: `tests/test_part_description.py` (12, simulated client). Full suite: 468 passed. Browser check with a simulated description record (deleted afterwards): overlay, edit and save to revision 2 worked; "Write CAD" was not clicked (it would be a paid request).
+- Not done: the repair loop does not yet see the description; the benchmark script has no describe-first mode; Claude's box placement accuracy is unmeasured; no live request has been made.
+
+## Describe-first benchmark run, no human review — 10 December 2026
+
+Founder approved ("Yes, run it"). `scripts/run_rough_baseline.py --hand --describe describe` -> `outputs/hand_baseline_describe/`. Same 10 synthetic sketches as v2, no measurements, no repair. Description revision 1 taken as-is: no corrections, questions unanswered. 20 requests, all answered: 237,451 input / 121,822 output tokens in total.
+
+| Sketch | Describe-first IoU | v2 IoU (one step) |
+|---|---|---|
+| 01 | 0.754 | 0.932 |
+| 02 | 0.716 | 0.911 |
+| 03 | 0.667 | 0.674 |
+| 04 | 0.800 | 0.790 |
+| 05 | CAD failed (Y bounds -9.5 vs -7.5) | 0.722 |
+| 06 | 0.217 (vol 2.65, solid) | 0.227 |
+| 07 | 0.715 | CAD failed |
+| 08 | CAD failed (own section check) | 0.721 |
+| 09 | CAD failed (own section check) | 0.557 |
+| 10 | 0.580 (vol 1.52) | 0.683 |
+
+- Built 7/10 (v2: 9/10). Mean IoU of built 0.636 (v2 0.691). On the six both built: 0.622 vs 0.703.
+- Reading: without a person correcting the description, describe-first did not help and was worse on 01, 02 and 10, at about twice the tokens. With one run each, part of the gap may be run-to-run variation; not measured. Cause of the 01/02 drop not investigated (01 declared Y 85 vs 80 in v2).
+- Descriptions were detailed (6-15 components) and asked the right questions (hollow or solid on 03, 04, 05, 06, 09, 10; bore sizes; hole patterns), but marked hollow "unsure", so the CAD stayed solid. The flow's expected gain is from the user's answers and corrections, which this benchmark does not simulate.
+
+## Gearbox (synthetic-06) with a corrected description — 10 December 2026
+
+Founder approved "Yes, try gearbox", then "Yes, resend". Reused the benchmark's paid description (no new describe request) and corrected it as a user who knows the intended design: hollow, 6 mm walls, open underside, cavity 148 x 88 to Z=72; flange 190 x 130 x 10, R15; body 160 x 100 to Z=80, R12; bearing bosses Ø52/Ø44 x 8 on both Y faces; bores Ø35/Ø28; 4 x Ø4.2 holes on both Ø52 bosses; oil boss, pad, opening, pad holes, drain boss and flange holes with their real sizes; all five questions answered; the duplicate corner-fillet item removed. Every value came from `scripts/create_challenge_07.py`, so this is a best case, not a test of what a real user would know from the sketch.
+- Attempt 1: "Could not reach Anthropic (network error)" after 0.17 s; no reply, probably not billed. Kept as `result_attempt1_network_error.json`.
+- Attempt 2: 17,135 input / 6,589 output tokens, 61 s. Script built in the limited worker and passed every export check. Against the reference: size 190 x 130 x 86 (error 0), volume ratio 1.000, IoU 1.000. Uncorrected describe-first scored 0.217 and one-step v2 0.227.
+- Reading: once the description is right, the CAD-writing request reproduced this part exactly. The weak link is the description (hollow left "unsure", sizes estimated), which is the part the user corrects. Not shown: how close a user gets without the reference, or whether this holds for free-form parts.
+- `outputs/hand_baseline_describe_corrected/synthetic-06/`.

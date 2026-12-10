@@ -18,6 +18,9 @@ clicks the drawing's first printed dimension exactly and boxes each view 12 px o
 examples/drawings/hand/README.md) instead; results go to outputs/hand_baseline[_name]. View boxes
 there are used as recorded (no padding). Entries without view boxes (perspective sketches) or
 without reference_step are still run, and scored only by what they have.
+--describe: the app's describe-first flow with NO human review: request 1 describes the part
+(no code), its revision 1 is taken as-is (questions unanswered), request 2 writes CAD from it.
+Two paid requests per drawing. Founder approved a --hand describe run on 10 Dec 2026.
 --list: print the selected drawings and what each can be scored against, then stop. No request.
 Every built model with recorded view boxes is also scored for outline match (free, local).
 """
@@ -28,7 +31,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from sketch_to_cad.claude_provider import ClaudeScriptProvider  # noqa: E402
+from sketch_to_cad.claude_provider import ClaudeDescribeProvider, ClaudeScriptProvider  # noqa: E402
 from sketch_to_cad.interpretation import read_drawing  # noqa: E402
 from sketch_to_cad.reference_score import compare_files  # noqa: E402
 from sketch_to_cad.script_ir import ScriptModel  # noqa: E402
@@ -39,6 +42,7 @@ from sketch_to_cad.sketch_measure import MeasureRequest, measure_drawing  # noqa
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
 MEASURE = "--measure" in sys.argv[1:]
 HAND = "--hand" in sys.argv[1:]
+DESCRIBE = "--describe" in sys.argv[1:]
 OUT = ROOT / (("outputs/hand_baseline" if HAND else "outputs/rough_baseline") + (f"_{ARGS[0]}" if ARGS else ""))
 MANIFEST = ROOT / ("examples/benchmarks/hand_manifest.json" if HAND else "examples/benchmarks/rough_manifest.json")
 ENTRIES = json.loads(MANIFEST.read_text(encoding="utf-8"))
@@ -76,7 +80,21 @@ def run_one(key, results):
     measurements = simulated_measurements(entry) if MEASURE else None
     if measurements:
         (folder / "sketch_measurement.json").write_text(json.dumps(measurements, indent=2), encoding="utf-8")
-    provider = ClaudeScriptProvider(allow_api=True, measurements=measurements)
+    described = None
+    if DESCRIBE:
+        describer = ClaudeDescribeProvider(allow_api=True, measurements=measurements)
+        try:
+            description = describer.interpret(read_drawing(ROOT / record["drawing"]))
+        except Exception as error:
+            record.update(stage="describe_request", error=str(error)[:600], describe_metrics=describer.last_request_metrics)
+            return record
+        record["describe_metrics"] = describer.last_request_metrics
+        (folder / "description.json").write_text(description.model_dump_json(indent=2), encoding="utf-8")
+        record["description"] = {"components": [f"{c.role}:{c.method}:{c.name}" for c in description.components],
+                                 "hollow": description.hollow, "wall_mm": description.wall_mm,
+                                 "questions": [q.text for q in description.questions]}
+        described = (description, 1, f"claude:{describer.model}, unreviewed benchmark")
+    provider = ClaudeScriptProvider(allow_api=True, measurements=measurements, description=described)
     try:
         interpretation = provider.interpret(read_drawing(ROOT / record["drawing"]))
     except Exception as error:                       # provider errors are already credential-redacted

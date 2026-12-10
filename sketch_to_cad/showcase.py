@@ -16,7 +16,8 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .ai_common import ROOT, settings
 from .interpretation import MockProvider
 from .loft_proposal import MouseLoftProposal
-from .claude_provider import DEFAULT_CLAUDE_MODEL, ClaudeScriptProvider
+from .claude_provider import DEFAULT_CLAUDE_MODEL, ClaudeDescribeProvider, ClaudeScriptProvider
+from . import part_description as parts
 from .sketch_measure import MeasureRequest, measure_drawing
 from .review_workflow import confirm_session, create_session, generate_session, review_session, revise_session
 
@@ -33,6 +34,13 @@ class Confirmation(BaseModel):
     digest: str
     accepted_assumptions: list[str]
     confirmed: Literal[True]
+
+
+class DescriptionEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    revision: int
+    digest: str = Field(pattern=r'^[0-9a-f]{64}$')
+    description: dict
 
 
 class RepairRequest(BaseModel):
@@ -125,6 +133,18 @@ def create_app(storage: Path | None = None) -> FastAPI:
             raise HTTPException(404, "Export not found.")
         return parent / run
 
+    def description_folder(description_id: str) -> Path:
+        folder = storage / "descriptions" / description_id
+        if not re.fullmatch(r"[a-f0-9]{32}", description_id) or not (folder / "description.json").is_file():
+            raise HTTPException(404, "Part description not found.")
+        return folder
+
+    def description_drawing(folder: Path) -> Path:
+        record = parts.read_record(folder)
+        if record["drawing"] not in {"drawing.png", "drawing.jpg", "drawing.jpeg"}:
+            raise HTTPException(404, "Description drawing not found.")
+        return folder / record["drawing"]
+
     @app.get("/")
     def index():
         return FileResponse(ROOT / "showcase-ui/index.html")
@@ -146,19 +166,80 @@ def create_app(storage: Path | None = None) -> FastAPI:
         content, _ = read_upload(file, use_sample)
         return run_measurement(content, request)[1]
 
+    @app.post("/api/describe")
+    def describe(file: UploadFile | None = File(default=None), use_sample: bool = Form(False),
+                 allow_api: bool = Form(False), measurements: str = Form("")):
+        """Describe-first step: one Claude request that says what the part is, without CAD code."""
+        import hashlib
+        from .interpretation import read_drawing
+        content, suffix = read_upload(file, use_sample)
+        measure_request, measured = run_measurement(content, measurements) if measurements else (None, None)
+        provider = ClaudeDescribeProvider(allow_api=allow_api, measurements=measured)
+        description_id = uuid.uuid4().hex
+        folder = storage / "descriptions" / description_id
+        folder.mkdir(parents=True)
+        drawing = folder / ("drawing" + suffix)
+        drawing.write_bytes(content)
+        try:
+            description = provider.interpret(read_drawing(drawing))
+        finally:  # keep the request record (tokens, status) even when the reply is refused
+            (folder / "request_metrics.json").write_text(json.dumps(provider.last_request_metrics, indent=1), encoding="utf-8")
+        measurement = ({"request": measure_request.model_dump(mode="json"), "result": measured} if measured else None)
+        record = parts.create_record(folder, drawing.name, hashlib.sha256(content).hexdigest(), description,
+                                     f"claude:{provider.model}", provider.last_request_metrics, measurement)
+        return {"description_id": description_id, **parts.public(record)}
+
+    @app.get("/api/describe/{description_id}")
+    def description(description_id: str):
+        return parts.public(parts.read_record(description_folder(description_id)))
+
+    @app.get("/api/describe/{description_id}/drawing")
+    def description_image(description_id: str):
+        return FileResponse(description_drawing(description_folder(description_id)))
+
+    @app.post("/api/describe/{description_id}/revise")
+    def revise_description(description_id: str, body: DescriptionEdit):
+        try:
+            record = parts.revise_record(description_folder(description_id), body.revision, body.digest, body.description)
+        except ValidationError as error:
+            first = error.errors()[0]
+            where = ".".join(str(part) for part in first["loc"]) or "description"
+            raise ValueError(f"Description not saved ({where}): {first['msg'].removeprefix('Value error, ')}"[:300]) from None
+        return parts.public(record)
+
     @app.post("/api/interpret")
     def interpret(file: UploadFile | None = File(default=None), mode: str = Form("claude_script"),
-                  use_sample: bool = Form(False), allow_api: bool = Form(False), measurements: str = Form("")):
+                  use_sample: bool = Form(False), allow_api: bool = Form(False), measurements: str = Form(""),
+                  description_id: str = Form(""), description_revision: int = Form(0),
+                  description_digest: str = Form("")):
         if mode not in {"claude_script", "mock", "missing_depth"}:
             raise ValueError("Choose Claude or an explicitly labeled mock mode.")
-        content, suffix = read_upload(file, use_sample)
+        described = None
+        if description_id:
+            # Second request of the describe-first flow: the stored drawing, its measurements and the
+            # exact description revision the user reviewed; nothing re-sent by the browser is used.
+            if mode != "claude_script" or file is not None or use_sample or measurements:
+                raise ValueError("A part description is used only with Claude scripting and its own saved drawing.")
+            folder = description_folder(description_id)
+            record = parts.read_record(folder)
+            path = description_drawing(folder)
+            content, suffix = path.read_bytes(), path.suffix
+            import hashlib
+            if hashlib.sha256(content).hexdigest() != record["drawing_sha256"]:
+                raise ValueError("The described drawing changed on disk. Describe it again.")
+            described = (parts.latest(record, description_revision, description_digest), description_revision,
+                         record["revisions"][-1]["author"])
+            if record.get("measurement"):
+                measurements = json.dumps(record["measurement"]["request"])
+        else:
+            content, suffix = read_upload(file, use_sample)
         measured = None
         if measurements:
             if mode != "claude_script":
                 raise ValueError("Sketch measurements are used only by Claude CAD scripting.")
             # Recomputed here from the exact uploaded bytes; numbers sent by the browser are never trusted.
             measure_request, measured = run_measurement(content, measurements)
-        provider = (ClaudeScriptProvider(allow_api=allow_api, measurements=measured) if mode == "claude_script" else
+        provider = (ClaudeScriptProvider(allow_api=allow_api, measurements=measured, description=described) if mode == "claude_script" else
                     MockProvider("missing_depth" if mode == "missing_depth" else "enclosure"))
         session_id = uuid.uuid4().hex
         folder = storage / session_id
@@ -168,6 +249,10 @@ def create_app(storage: Path | None = None) -> FastAPI:
         if measured:
             (folder / "sketch_measurement.json").write_text(json.dumps(
                 {"request": measure_request.model_dump(mode="json"), "result": measured}, indent=2), encoding="utf-8")
+        if described:
+            (folder / "part_description.json").write_text(json.dumps(
+                {"description_id": description_id, "revision": described[1], "author": described[2],
+                 "description": described[0].model_dump(mode="json")}, indent=2), encoding="utf-8")
         review = create_session(folder / "review.sqlite", drawing, provider)
         return {"session_id": session_id, "review": review}
 
