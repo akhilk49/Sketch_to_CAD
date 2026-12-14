@@ -191,7 +191,11 @@ class DraftStore:
         for folder in sorted(drafts.glob("rev-*")):
             if (folder / "draft.json").is_file():
                 data = json.loads((folder / "draft.json").read_text(encoding="utf-8"))
-                rows.append({k: data.get(k) for k in keep} | {"accepted": (folder / "accepted.json").is_file()})
+                row = {k: data.get(k) for k in keep} | {"accepted": (folder / "accepted.json").is_file()}
+                if (folder / "perspective_fit.json").is_file():
+                    fit = json.loads((folder / "perspective_fit.json").read_text(encoding="utf-8"))
+                    row["perspective_stroke_distance_pct"] = fit["stroke_distance_pct"]
+                rows.append(row)
         return rows
 
     def build(self, sketch_id: str, envelope: dict, plan: str, code: str, shape_checks: dict | None) -> dict:
@@ -266,14 +270,33 @@ class DraftStore:
             raise ValueError("Azimuth must be -360..360 and elevation -90..90 degrees.")
         return png(render_view(self._stl(sketch_id, revision), azimuth, elevation))
 
-    def compare(self, sketch_id: str, revision: int, azimuth: float, elevation: float) -> bytes:
-        """Sketch and model side by side (for perspective sketches with no view boxes). Visual only."""
+    def section(self, sketch_id: str, revision: int, axis: str, offset_mm: float) -> tuple[bytes, dict | None]:
+        from .model_views import section_view
+        if axis not in {"x", "y", "z"} or not -10000 <= offset_mm <= 10000:
+            raise ValueError("axis must be x, y or z and offset_mm a position in mm.")
+        image, extents = section_view(self._stl(sketch_id, revision), axis, offset_mm)
+        return png(image), extents
+
+    def compare(self, sketch_id: str, revision: int, azimuth: float, elevation: float,
+                object_box: list[float] | None = None) -> tuple[bytes, dict | None, bytes | None]:
+        """Sketch and model side by side. With object_box (a box around the drawn object, original px),
+        first fit the viewing angle to the sketch's strokes (perspective_fit) and show the model there."""
         from .model_views import render_view
         if not (-360 <= azimuth <= 360 and -90 <= elevation <= 90):
             raise ValueError("Azimuth must be -360..360 and elevation -90..90 degrees.")
-        model = render_view(self._stl(sketch_id, revision), azimuth, elevation, size=900)
+        stl = self._stl(sketch_id, revision)
         with Image.open(self.drawing_path(sketch_id)) as image:
             sketch = image.convert("RGB")
+        fit = overlay = None
+        if object_box is not None:
+            from .mesh import read_triangles
+            from .perspective_fit import fit_view
+            fit, overlay = fit_view(sketch, object_box, read_triangles(stl))
+            folder = self.draft_folder(sketch_id, revision)
+            (folder / "perspective_fit.json").write_text(json.dumps(fit, indent=1), encoding="utf-8")
+            (folder / "perspective_fit.png").write_bytes(overlay)
+            azimuth, elevation = fit["azimuth_deg"], fit["elevation_deg"]
+        model = render_view(stl, azimuth, elevation, size=900)
         sketch.thumbnail((900, 900))
         sheet = Image.new("RGB", (1820, 960), "white")
         sheet.paste(sketch, (10 + (900 - sketch.width) // 2, 50 + (900 - sketch.height) // 2))
@@ -281,7 +304,7 @@ class DraftStore:
         draw = ImageDraw.Draw(sheet)
         draw.text((10, 15), "SKETCH (source)", fill="#202735")
         draw.text((910, 15), f"DRAFT revision {revision} - visual comparison only, not a score", fill="#202735")
-        return png(sheet, 1400)
+        return png(sheet, 1400), fit, (png(Image.open(io.BytesIO(overlay))) if overlay else None)
 
     # ---- acceptance (web app only) -------------------------------------------------------------
     def acceptance_link(self, sketch_id: str, revision: int) -> str:

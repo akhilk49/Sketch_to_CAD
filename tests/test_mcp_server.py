@@ -55,7 +55,12 @@ def test_load_scale_build_render_compare(store):
     assert record["fidelity"]["FRONT (seen from -Y)"]["iou"] > 0.9
     assert store.image(sid, 1, "model_views.png").startswith(b"\x89PNG")
     assert store.render(sid, 1, 30, 25).startswith(b"\x89PNG")
-    assert store.compare(sid, 1, 0, 0).startswith(b"\x89PNG")
+    sheet, fit, overlay = store.compare(sid, 1, 0, 0)
+    assert sheet.startswith(b"\x89PNG") and fit is None and overlay is None
+    image, extents = store.section(sid, 1, "y", 0)
+    assert image.startswith(b"\x89PNG") and extents["right_mm"] == pytest.approx([-20, 20], abs=1e-6)
+    assert extents["up_mm"] == pytest.approx([0, 20], abs=1e-6)
+    assert store.section(sid, 1, "z", 50)[1] is None
     assert store.revisions(sid)[0]["accepted"] is False
     assert "description" not in json.dumps(store.revisions(sid))
     saved = store.save_description(sid, DESCRIPTION)
@@ -116,7 +121,7 @@ def test_mcp_protocol_surface(store, monkeypatch):
             tools = {tool.name: tool for tool in (await client.list_tools()).tools}
             assert set(tools) == {"language_reference", "list_inbox", "load_sketch", "set_scale_and_views",
                                   "save_description", "build_draft", "render_view", "compare_with_sketch",
-                                  "list_revisions", "request_acceptance"}
+                                  "list_revisions", "request_acceptance", "section_view"}
             assert not any("accept" == name or name.startswith("accept") for name in tools)
             assert tools["render_view"].annotations.read_only_hint
             reference = await client.call_tool("language_reference", {})
@@ -138,3 +143,44 @@ def test_mcp_protocol_surface(store, monkeypatch):
             view = await client.call_tool("render_view", {"sketch_id": sid, "revision": 1})
             assert view.content[0].type == "image"
     anyio.run(run)
+
+
+HOLLOW = ("result = cq.Workplane('XY').box(40, 30, 20, centered=(True, True, False))"
+          ".faces('>Z').workplane().rect(32, 22).cutBlind(-16)")
+
+
+def test_section_shows_the_wall_of_a_hollow_part(store):
+    """A cut through an open box must fill only the 4 mm walls and 4 mm floor, not the cavity."""
+    sid = store.load_sketch("inbox/block.png")[0]["sketch_id"]
+    record = store.build(sid, {**ENVELOPE, "height_mm": 30.0}, "Open box.", HOLLOW, None)
+    assert record["status"] == "passed"
+    from sketch_to_cad.model_views import section_view
+    _, extents = section_view(store.draft_folder(sid, 1) / "export/blank.stl", "y", 0)
+    material_mm2 = extents["filled_px"] / extents["px_per_mm"] ** 2
+    assert material_mm2 == pytest.approx(40 * 20 - 32 * 16, rel=0.03)    # 288 mm2, the full rectangle is 800
+
+
+def test_camera_fit_ranks_the_drawn_shape_ahead_of_a_same_size_block(tmp_path):
+    """Sketch = outline of an L-block seen from azimuth 30, elevation 25, drawn as strokes."""
+    import numpy as np
+    from sketch_to_cad.perspective_fit import fit_view, outline, sample_surface
+    import cadquery as cq
+    def triangles(shape):
+        vertices, faces = shape.tessellate(0.1)
+        v = np.array([[p.x, p.y, p.z] for p in vertices])
+        return v[np.array(faces)]
+    l_block = cq.Workplane("XY").box(40, 20, 10, centered=(True, True, False)).union(
+        cq.Workplane("XY").box(10, 20, 30, centered=(True, True, False)).translate((15, 0, 0))).val()
+    cube = cq.Workplane("XY").box(40, 20, 30, centered=(True, True, False)).val()
+    rows, cols = outline(sample_surface(triangles(l_block)), 30, 25, res=400)
+    sketch = Image.new("L", (600, 600), 255)
+    draw = ImageDraw.Draw(sketch)
+    for r, c in zip(rows, cols):
+        draw.ellipse((c + 100 - 1, r + 100 - 1, c + 100 + 1, r + 100 + 1), fill=0)
+    box = (100 + cols.min(), 100 + rows.min(), 100 + cols.max(), 100 + rows.max())
+    right, overlay = fit_view(sketch, box, triangles(l_block))
+    wrong, _ = fit_view(sketch, box, triangles(cube))
+    assert right["stroke_distance_pct"] < 0.5 < wrong["stroke_distance_pct"]
+    assert overlay.startswith(b"\x89PNG")
+    with pytest.raises(ValueError, match="object_box"):
+        fit_view(sketch, (0, 0, 5, 5), triangles(cube))

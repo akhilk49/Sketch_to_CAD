@@ -1,6 +1,6 @@
 # Chat CAD tools (MCP server)
 
-Version 1, 11 December 2026. This lets Claude, in a Claude Desktop chat or in Claude Code, load a sketch, build a CAD model, look at it, compare it with the sketch and fix it, while you correct it in plain words.
+Version 1, 11 December 2026; section views and camera fitting added 14 December 2026. This lets Claude, in a Claude Desktop chat or in Claude Code, load a sketch, build a CAD model, look at it, compare it with the sketch and fix it, while you correct it in plain words.
 
 ## How it works
 
@@ -24,7 +24,8 @@ Version 1, 11 December 2026. This lets Claude, in a Claude Desktop chat or in Cl
 | `save_description` | Saves the agreed part description, including your corrections, as a new revision. |
 | `build_draft` | Builds in the worker. Returns pass or the exact error, size, volume, four views and, when views are boxed, outline scores with an overlay. |
 | `render_view` | One shaded view from any angle. Azimuth 0 is the front (seen from -Y), 90 is the right side (seen from +X); elevation 90 is the top. |
-| `compare_with_sketch` | The sketch and the model side by side. For perspective sketches, this is a visual comparison only, not a score. |
+| `section_view` | A cut through the model on an X, Y or Z plane. Filled area is material, so hollow walls, bores and cavities show; the section's size is given in mm. |
+| `compare_with_sketch` | The sketch and the model side by side. For a perspective sketch, Claude passes `object_box` (a box around the drawn object): the viewing angle is then fitted to the sketch's strokes, and you get a **stroke distance** plus an overlay of the model's outline on the sketch. |
 | `list_revisions` | The history: status, errors, sizes, scores and which revisions are accepted. |
 | `request_acceptance` | A link for you to review and accept a passed draft in the web app. |
 
@@ -80,8 +81,17 @@ Then check it with `/mcp` in Claude Code. The Code tab of Claude Desktop also re
 
 ## Limits
 
-- Outline scores cover the outer outline of boxed views only. They are not proof of a correct part, and perspective sketches get no score (that is planned for version 2).
+- Outline scores cover the outer outline of boxed views only. They are not proof of a correct part.
+- The **stroke distance** for perspective sketches is the mean distance from the model's outline to the nearest sketch stroke, as a % of the object box diagonal (lower is closer). Use it to compare revisions of one part against the same sketch and box, not as a pass mark.
+  - The fitted viewing angle is often not the sketch's real angle.
+  - Construction lines can make a wrong shape look acceptable.
+  - It checks the outline only, so a hollow part built solid scores the same.
+  - Measured on 14 Dec 2026 against OpenSketch sketches (no AI request):
+    - On 8 student sketches with known cameras, the fitted angle was within 15° of the true one only once.
+    - On those 8, the true shape beat a box or ellipsoid of the same size on 6. Both bottles were the exceptions.
+    - On the 4 designer sketches we built earlier, the built CAD scored 0.55–0.77 % and the reference model 0.44–0.74 %. A same-size box scored 0.99–2.22 % and an ellipsoid 1.21–2.90 %.
+    - The mouse revision with wrong widths scored 1.04 %, against 0.63 % for the corrected one.
 - A draft that passes its checks matches its own declared envelope. That says nothing about whether it matches the sketch.
 - Desktop chat stops a tool call after about 180 s. The worker stops at 90 s, so heavy models may still hit the 180 s limit.
 - Each image Claude looks at costs plan usage, about 1,300 tokens for a 1000 px image. Long loops in one chat grow, so start a new chat per part.
-- Not done yet: section views, camera fitting for perspective sketches, a 3D viewer inside the chat, and a resize without rebuilding.
+- Not done yet: a 3D viewer inside the chat (needs Claude Desktop; postponed with the Desktop setup) and a resize without rebuilding.

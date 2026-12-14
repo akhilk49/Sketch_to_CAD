@@ -692,3 +692,25 @@ Founder approved building v1 ("Yes, build v1") after the MCP research report. No
   - Not yet connected to Claude Desktop. The config file does not exist yet on this PC; Desktop is the Microsoft Store install, so the founder adds it through Settings → Developer → Edit Config, as described in MCP_SERVER.md.
   - No real chat loop has been run and plan usage is unmeasured.
   - Not built: perspective camera fitting, section views, and an in-chat 3D viewer.
+
+## Chat CAD tools: section views and perspective camera fit — 14 December 2026
+
+Founder: "we'll do the claude desktop later, continue with the rest". No AI request was made. The Claude Desktop connection and the in-chat 3D viewer (which needs Desktop) are postponed.
+- **`section_view` tool** (`model_views.section_view`): cuts the exported STL on an X, Y or Z plane, fills material by even-odd scanlines (so hollow walls show as rings) and gives the section's extent in mm. Check: an open box 40 × 20 with 4 mm walls and floor gives 288 mm² of material (test, within 3 %). The real hair-dryer CAD at Y = -35 shows the 2.7 mm strap around the solid body.
+- **Camera fit for perspective sketches** (`perspective_fit.py`; `compare_with_sketch` with `object_box`):
+  - **Why not the filled-outline score:** the OpenSketch sketches are full of construction lines and shading, so filling the drawn outline does not work.
+  - **What it does:** it samples the model surface and searches viewing angles (azimuth every 10°, elevation -10..70°, then a ±5° refinement). At each angle it fits the orthographic outline to the object box. It reports the mean distance from the outline to the nearest stroke, as a % of the box diagonal. It saves `perspective_fit.json/.png` in the draft folder, and `list_revisions` shows the number.
+  - **Prototype against true cameras** (8 OpenSketch student sketches with camera files): the fitted angle was within 15° of the true view only once, so the angle is not trustworthy. The true model beat a box or ellipsoid with exactly its bounding size on 6 of 8; both bottles did not separate.
+  - **On the four Professional2 sketches we built from** (hair dryer, shampoo bottle, mouse, flange; boxes placed by eye):
+
+| Sketch | Built CAD | Reference model | Same-size box | Same-size ellipsoid |
+|---|---|---|---|---|
+| Hair dryer | 0.55 % | 0.57 % | 1.70 % | 1.98 % |
+| Shampoo bottle | 0.63 % | 0.66 % | 0.99 % | 1.21 % |
+| Mouse | 0.63 % | 0.44 % | 1.39 % | 1.77 % |
+| Flange | 0.77 % | 0.74 % | 2.22 % | 2.90 % |
+
+  - The mouse revision with the wrong widths (rev3, top-view IoU 0.770) scored 1.04 %, against 0.63 % for the corrected one.
+  - **Limits:** outline only (the hollow bottle built solid scores the same), one-sided, orthographic, and the boxes are placed by hand.
+- **Tests:** `tests/test_mcp_server.py` now has 13 tests, adding the hollow-section area and a camera-fit ranking test with a synthetic L-block sketch. Full suite: 482 passed.
+- **Real stdio check:** the launcher was started from `C:\`. It rebuilt the saved hair-dryer script on the Professional2 sketch, `section_view` returned the section, and `compare_with_sketch` with a box returned a 0.55 % stroke distance with an overlay. The smoke-test draft was deleted.

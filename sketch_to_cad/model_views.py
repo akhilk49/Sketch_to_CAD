@@ -111,6 +111,53 @@ def render_view(path, azimuth_deg, elevation_deg, size=800):
     return image
 
 
+SECTION_AXES={'x':(0,1,2,'Y','Z'),'y':(1,0,2,'X','Z'),'z':(2,0,1,'X','Y')}  # cut axis, screen right, screen up
+
+
+def section_view(path, axis, offset_mm, size=800):
+    """Cross-section of the actual STL on the plane axis = offset_mm, filled by even-odd scanlines (so
+    walls of hollow parts show as rings). Returns (PIL image, extents dict or None if the plane misses)."""
+    cut,ri,ui,rname,uname=SECTION_AXES[axis]
+    tri=np.asarray(read_triangles(path),dtype=float)
+    d=tri[:,:,cut]-offset_mm
+    if np.any(np.abs(d)<1e-9):d=d-1e-7  # a vertex exactly on the plane would double-count a crossing
+    segments=[]
+    for i,j in ((0,1),(1,2),(2,0)):
+        a,b=d[:,i],d[:,j]
+        hit=(a<0)!=(b<0)
+        t=(a[hit]/(a[hit]-b[hit]))[:,None]
+        p=tri[hit,i]+(tri[hit,j]-tri[hit,i])*t
+        segments.append((np.flatnonzero(hit),p[:,[ri,ui]]))
+    ids=np.concatenate([s[0] for s in segments]);pts=np.concatenate([s[1] for s in segments])
+    order=np.argsort(ids,kind='stable');ids,pts=ids[order],pts[order]
+    image=Image.new('RGB',(size,size),'white');draw=ImageDraw.Draw(image)
+    title=f'SECTION {axis.upper()} = {offset_mm:g} mm · right = +{rname}, up = +{uname} · actual exported CAD mesh'
+    if len(ids)<2:
+        draw.text((10,8),title,fill='#202735');draw.text((10,40),'The plane does not cut the part.',fill='#b0302f')
+        return image,None
+    pairs=pts.reshape(-1,2,2)  # each crossing triangle contributes exactly two edge points
+    lo,hi=pairs.reshape(-1,2).min(0),pairs.reshape(-1,2).max(0)
+    scale=(size-120)/max(float((hi-lo).max()),1e-9)
+    to_px=lambda q:np.c_[60+(q[:,0]-lo[0])*scale,size-60-(q[:,1]-lo[1])*scale]
+    a,b=to_px(pairs[:,0]),to_px(pairs[:,1])
+    fill=np.zeros((size,size),bool)
+    for row in range(size):
+        y=row+.5
+        m=(np.minimum(a[:,1],b[:,1])<=y)&(y<np.maximum(a[:,1],b[:,1]))
+        if not m.any():continue
+        xs=np.sort(a[m,0]+(y-a[m,1])*(b[m,0]-a[m,0])/(b[m,1]-a[m,1]))
+        for x0,x1 in zip(xs[0::2],xs[1::2]):fill[row,max(int(x0+.5),0):min(int(x1+.5),size)]=True
+    rgb=np.array(image);rgb[fill]=(150,125,215);image=Image.fromarray(rgb);draw=ImageDraw.Draw(image)
+    for p,q in zip(a,b):draw.line([tuple(p),tuple(q)],fill='#3a2a7a',width=1)
+    ext=hi-lo
+    draw.text((10,8),title,fill='#202735')
+    draw.text((10,size-40),f'Section extent: {rname} {lo[0]:.2f}..{hi[0]:.2f} ({ext[0]:.2f} mm) · {uname} {lo[1]:.2f}..{hi[1]:.2f} ({ext[1]:.2f} mm)',fill='#4c5668')
+    bar=10**np.floor(np.log10(max(ext.max(),1e-9)/2))
+    draw.line([(size-60-bar*scale,size-20),(size-60,size-20)],fill='#202735',width=3);draw.text((size-60-bar*scale,size-36),f'{bar:g} mm',fill='#202735')
+    return image,{'right_axis':rname,'up_axis':uname,'right_mm':[float(lo[0]),float(hi[0])],'up_mm':[float(lo[1]),float(hi[1])],
+                  'filled_px':int(fill.sum()),'px_per_mm':float(scale)}
+
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('stl',type=Path)
