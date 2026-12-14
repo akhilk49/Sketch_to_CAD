@@ -12,6 +12,7 @@ dependencies = [
     "pillow>=11,<14",
     "scipy>=1.14,<2",
     "anthropic>=1,<2",
+    "mcp>=2.3,<3",
 ]
 
 [dependency-groups]

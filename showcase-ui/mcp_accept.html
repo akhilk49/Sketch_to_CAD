@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Accept chat draft · Sketch-to-CAD</title>
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+  body { max-width: 1200px; margin: 0 auto; padding: 24px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .pair img, #overlay img { width: 100%; border: 1px solid #cbd1dd; border-radius: 8px; background: #fff; }
+  pre { max-height: 360px; overflow: auto; white-space: pre-wrap; background: #f3f4f8; color: #202735; padding: 12px; border-radius: 8px; }
+  .mcp-warn { padding: 12px; border-radius: 8px; background: #fff4d6; color: #4a3b00; }
+  .mcp-ok { padding: 12px; border-radius: 8px; background: #dff5e3; color: #14451f; }
+  .mcp-bad { padding: 12px; border-radius: 8px; background: #fde2e2; color: #5c1111; }
+  table { border-collapse: collapse; } td, th { padding: 4px 10px; border-bottom: 1px solid #cbd1dd; text-align: left; }
+</style>
+</head>
+<body>
+<h1>Review a chat draft</h1>
+<p id="status" class="mcp-warn">Loading…</p>
+<section id="content" hidden>
+  <p><strong>Sketch:</strong> <span id="sketch"></span> · <strong>Revision:</strong> <span id="revision"></span></p>
+  <p class="mcp-warn">This model was built by Claude in the chat as a draft, without your review of each revision. It passed the
+    automatic checks (one valid solid, size within 0.05 mm of its declared envelope, STEP round trip, closed STL). Those checks
+    do not prove it matches your sketch. Accept only if it is the part you want.</p>
+  <h2>Sketch and model</h2>
+  <div class="pair"><img id="drawing" alt="Source sketch"><img id="views" alt="Four views of the built model"></div>
+  <div id="overlay" hidden><h2>Outline match (red = drawn only, blue = model only)</h2><table id="scores"></table><img id="overlayImg" alt="Outline overlay"></div>
+  <h2>Size</h2><p id="size"></p>
+  <h2>Claude's plan</h2><pre id="plan"></pre>
+  <h2>Script</h2><p>SHA-256 <code id="sha"></code></p><pre id="code"></pre>
+  <h2>Decision</h2>
+  <label><input type="checkbox" id="confirm"> I reviewed this revision and accept it as my result.</label>
+  <p><button id="accept" disabled>Accept this revision</button></p>
+</section>
+<script src="/assets/mcp_accept.js"></script>
+</body>
+</html>

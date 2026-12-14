@@ -8,7 +8,7 @@ from typing import Literal
 import uuid
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -41,6 +41,12 @@ class DescriptionEdit(BaseModel):
     revision: int
     digest: str = Field(pattern=r'^[0-9a-f]{64}$')
     description: dict
+
+
+class DraftAcceptance(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    script_sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
+    accepted: Literal[True]
 
 
 class RepairRequest(BaseModel):
@@ -90,9 +96,11 @@ def run_measurement(content: bytes, request_json: str):
         raise ValueError("Use a valid PNG/JPG image of at most 25 million pixels.") from None
 
 
-def create_app(storage: Path | None = None) -> FastAPI:
+def create_app(storage: Path | None = None, mcp_storage: Path | None = None) -> FastAPI:
+    from .mcp_drafts import DraftStore
     app = FastAPI(title="Sketch-to-CAD showcase", docs_url=None, redoc_url=None)
     storage = (storage or ROOT / "outputs/showcase").resolve()
+    drafts = DraftStore(mcp_storage)
     app.state.csrf = secrets.token_urlsafe(32)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
@@ -325,6 +333,37 @@ def create_app(storage: Path | None = None) -> FastAPI:
         if not path.is_file():raise HTTPException(404,"Export file not found.")
         if name.endswith('.png'):return FileResponse(path,media_type='image/png')
         return FileResponse(path, filename=name)
+
+    # Chat drafts (MCP_SERVER.md): the user's acceptance happens here, never through an MCP tool.
+    @app.get("/mcp-accept")
+    def mcp_accept_page():
+        return FileResponse(ROOT / "showcase-ui/mcp_accept.html")
+
+    @app.get("/api/mcp/{sketch_id}/drawing")
+    def mcp_drawing(sketch_id: str):
+        return FileResponse(drafts.drawing_path(sketch_id))
+
+    @app.get("/api/mcp/{sketch_id}/{revision}")
+    def mcp_draft(sketch_id: str, revision: int):
+        record = drafts.draft(sketch_id, revision)
+        folder = drafts.draft_folder(sketch_id, revision)
+        description = drafts.sketch_folder(sketch_id) / "description/description.json"
+        return {**record, "code": (folder / "model.cadscript").read_text(encoding="utf-8"),
+                "sketch": drafts.sketch_info(sketch_id)["source"],
+                "accepted": (folder / "accepted.json").is_file(),
+                "has_overlay": (folder / "drawing_fidelity.png").is_file(),
+                "description": parts.public(parts.read_record(description.parent)) if description.is_file() else None}
+
+    @app.get("/api/mcp/{sketch_id}/{revision}/{name}")
+    def mcp_image(sketch_id: str, revision: int, name: str):
+        data = drafts.image(sketch_id, revision, name)
+        if data is None:
+            raise HTTPException(404, "Image not found.")
+        return Response(data, media_type="image/png")
+
+    @app.post("/api/mcp/{sketch_id}/{revision}/accept")
+    def mcp_accept(sketch_id: str, revision: int, body: DraftAcceptance):
+        return drafts.accept(sketch_id, revision, body.script_sha256)
 
     app.mount("/assets", StaticFiles(directory=ROOT / "showcase-ui"), name="assets")
     vendor = ROOT / "showcase-ui/node_modules/three"

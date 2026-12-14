@@ -658,3 +658,37 @@ Founder: "try the shampoo bottle sketch next". Sketch `Professional2/shampoo_bot
 - Correction, revision 2 by user: height 200 (known size); lens sections with a table from 60 x 30.5 at the base to 120 x 60 from Z=140 up; top cut by a cylinder of R105; answered "solid" (my reading of the reference's rendered views); shell and fillet removed.
 - Write CAD (paid, 10,862 in / 4,733 out, 44 s): app session `f331f8eeb6bf472ea317e9bd3186412c`, 120 x 60 x 200, no blockers, unconfirmed. Built in the limited worker for evaluation (`outputs/opensketch/shampoo_run/`); all export checks passed, first time.
 - Against the reference: size exact (120 x 60 x 200); front IoU 0.998 (p95 0.25 mm), side 0.996 (p95 0.25 mm), top 0.975 (p95 1.25 mm). Volume 7.4x: the reference mesh turned out to be a closed thin-walled bottle (a second surface about 2.2 mm inside the outer one), which its rendered views do not show. My "solid" answer was wrong; Claude's "hollow?" question was the right one.
+
+## Chat CAD tools: MCP server v1 — 11 December 2026
+
+Founder approved building v1 ("Yes, build v1") after the MCP research report. No AI request was made, and no founder session was confirmed or accepted.
+- **Decisions taken with that approval, as proposed:**
+  - Drafts run without per-revision confirmation, but only in the restricted interpreter and limited worker. Only a revision the user accepts in the web app counts as a result.
+  - The `mcp` SDK is a new dependency.
+  - Each loaded sketch allows 40 builds (`MAX_BUILDS_PER_SKETCH`, easy to change).
+  - Claude Desktop is the first client.
+  - These are recorded in AGENTS.md.
+- **Dependency:** `mcp>=2.3,<3` added with `uv add` (installed 2.3.0). The SDK's v2 API names the server class `MCPServer` (formerly FastMCP).
+- **New files:**
+  - `sketch_to_cad/mcp_drafts.py`: the draft store.
+  - `sketch_to_cad/mcp_server.py`: the stdio server with 10 tools: language_reference, list_inbox, load_sketch, set_scale_and_views, save_description, build_draft, render_view, compare_with_sketch, list_revisions, request_acceptance.
+  - `scripts/run_mcp_server.py`: a launcher that works from any folder.
+  - `showcase-ui/mcp_accept.html` and `.js`: the acceptance page at `/mcp-accept`.
+  - `MCP_SERVER.md`: setup and use.
+- **Builds:** they call `export_script_bundle` unchanged, and the server never calls an AI provider. Sketches are read only from `inbox/`, `examples/drawings/` and `outputs/opensketch/data/`; absolute paths, `..` and links/junctions are refused.
+- **Storage:**
+  - Drafts are append-only under `outputs/mcp/sketches/<id>/drafts/rev-NNN/`, failures included.
+  - Outline scores are written when views are boxed.
+  - Acceptance needs the web app's page token and the exact script digest. It copies the export to `outputs/mcp/accepted/<id>-rev-NNN/` with `acceptance_receipt.json` and can happen only once per revision.
+- `script_runner.py`: a file lock (`outputs/.cad_worker.lock`, msvcrt/fcntl) now allows one CAD worker per computer, shared by the web app and the MCP server. Previously the lock covered only threads in one process.
+- `model_views.render_view`: one shaded orthographic view from any azimuth and elevation.
+- **Tests:** `tests/test_mcp_server.py` has 11 tests and uses the real worker. It covers the path rules, build, scores, render, compare, description revisions, static and bounds failures with no export, the build cap, acceptance through the web app only (missing token 403, stale digest 400, second accept 400), and the MCP tool list over an in-memory client. Full suite: 480 passed.
+- **Real stdio check:**
+  - The launcher was started from `C:\` and driven by the SDK client. load_sketch, build_draft (rounded blank 100 × 60 × 25, passed, volume 149,463.5 mm³), compare_with_sketch and request_acceptance all worked.
+  - STEP export inside the server did not corrupt the stdio protocol.
+  - The acceptance page was checked in a browser: it loads, shows the plan, script, digest and size, and the checkbox enables Accept. Accept was not clicked there; the tests cover it.
+  - The smoke-test draft was deleted afterwards.
+- **Not done:**
+  - Not yet connected to Claude Desktop. The config file does not exist yet on this PC; Desktop is the Microsoft Store install, so the founder adds it through Settings → Developer → Edit Config, as described in MCP_SERVER.md.
+  - No real chat loop has been run and plan usage is unmeasured.
+  - Not built: perspective camera fitting, section views, and an in-chat 3D viewer.

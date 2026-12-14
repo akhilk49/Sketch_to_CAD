@@ -10,3 +10,6 @@ outputs/
 uploads/
 *.log
 node_modules/
+
+# Sketches for the MCP chat tools (may be confidential)
+inbox/

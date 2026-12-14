@@ -81,6 +81,36 @@ def render_stl_views(path, output, label='CURRENT GENERATED CAD — compare with
     image.save(output)
 
 
+def view_axes(azimuth_deg, elevation_deg):
+    """Screen right, screen up and toward-viewer unit vectors. Azimuth 0 = viewer on the -Y side
+    (drafting FRONT), 90 = viewer at +X (RIGHT SIDE); elevation 90 = from above (TOP, +Y up)."""
+    a,e=np.radians(azimuth_deg),np.radians(elevation_deg)
+    toward=np.array([np.sin(a)*np.cos(e),-np.cos(a)*np.cos(e),np.sin(e)])
+    right=np.array([np.cos(a),np.sin(a),0.])
+    return right,np.cross(toward,right),toward
+
+
+def render_view(path, azimuth_deg, elevation_deg, size=800):
+    """One shaded view of the actual STL from any angle (orthographic), as a PIL image."""
+    triangles=np.asarray(read_triangles(path))
+    right,up,toward=view_axes(azimuth_deg,elevation_deg)
+    points=triangles@np.array([right,up,toward]).T
+    bounds=np.array([points[:,:,:2].min(axis=(0,1)),points[:,:,:2].max(axis=(0,1))])
+    scale=(size-80)/max(float((bounds[1]-bounds[0]).max()),1e-9)
+    xy=(points[:,:,:2]-bounds.mean(axis=0))*np.array([scale,-scale])+np.array([size/2,size/2+20])
+    normals=np.cross(triangles[:,1]-triangles[:,0],triangles[:,2]-triangles[:,0])
+    normals/=np.maximum(np.linalg.norm(normals,axis=1)[:,None],1e-12)
+    light=toward*.8+up*.45+right*.25
+    shade=np.clip(.3+.7*np.abs(normals@(light/np.linalg.norm(light))),.2,1)
+    image=Image.new('RGB',(size,size),'white')
+    _shade_isometric(image,xy,points[:,:,2],shade,(0,40,size,size))
+    draw=ImageDraw.Draw(image)
+    name=lambda v:' '.join(f'{c:+.2f}{n}' for c,n in zip(v,'XYZ') if abs(c)>.005)
+    draw.text((10,8),f'Azimuth {azimuth_deg:g}°, elevation {elevation_deg:g}° · right = {name(right)} · up = {name(up)}',fill='#202735')
+    draw.text((10,24),'Actual exported CAD mesh, orthographic, not to drawing scale',fill='#4c5668')
+    return image
+
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('stl',type=Path)

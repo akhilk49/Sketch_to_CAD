@@ -15,6 +15,10 @@ Follow [SHOWCASE.md](SHOWCASE.md) to store a Claude key, start the local app and
 
 Open `http://127.0.0.1:8765` in your browser. Starting the app makes no AI request. Use Claude for real interpretation or the explicitly labeled mock modes for offline rehearsal. Existing CLI models/commands remain supported.
 
+## Build CAD in a Claude chat
+
+[MCP_SERVER.md](MCP_SERVER.md) connects Claude Desktop or Claude Code to the local CAD tools: Claude builds drafts in the restricted worker, looks at them and compares them with your sketch, and you correct it in plain words. No API key and no paid request; only drafts you accept in the web app count as results.
+
 ## Open the project
 
 In VS Code choose **File → Open Folder**, select this folder, then **Terminal → New Terminal**. Use PowerShell. Commands below run from this project folder.

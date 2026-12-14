@@ -10,7 +10,42 @@ import tempfile
 import threading
 
 _worker_slot = threading.Lock()
+BUSY = "Another CAD script is running; try again after it finishes."
 TIMEOUT_SECONDS = 90
+
+
+def _lock_file():
+    return Path(__file__).resolve().parents[1] / "outputs" / ".cad_worker.lock"
+
+
+def _acquire_machine_slot():
+    """One CAD worker per computer: the web app and the MCP server are separate processes, so the
+    thread lock alone would let both start a worker. The OS frees the lock if a process dies."""
+    path = _lock_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle = open(path, "a+b")
+    try:
+        handle.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        raise ValueError(BUSY) from None
+    return handle
+
+
+def _release_machine_slot(handle):
+    try:
+        handle.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+    finally:
+        handle.close()
 MAX_EXPORT_BYTES = 100*1024**2
 
 
@@ -53,7 +88,12 @@ def export_script_bundle(spec, output):
     output = output.resolve()
     if output.exists(): raise FileExistsError(f"Output already exists: {output}")
     if not _worker_slot.acquire(blocking=False):
-        raise ValueError("Another CAD script is running; try again after it finishes.")
+        raise ValueError(BUSY)
+    try:
+        machine_slot = _acquire_machine_slot()
+    except ValueError:
+        _worker_slot.release()
+        raise
     try:
         output.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix=".script-", dir=output.parent) as temporary:
@@ -109,4 +149,5 @@ def export_script_bundle(spec, output):
             bundle.rename(output)
         return report
     finally:
+        _release_machine_slot(machine_slot)
         _worker_slot.release()
