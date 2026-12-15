@@ -272,8 +272,24 @@ class DraftStore:
         values = {**old["parameters"], **changes}
         moved = "; ".join(f"{k} {old['parameters'][k]:g} -> {v:g}" for k, v in changes.items())
         plan = f"Revision {revision} with parameters changed: {moved}.\n{old['plan']}"[:6000]
-        return self.build(sketch_id, {**old["envelope"], **(envelope or {})}, plan, old["body_code"],
-                          old["shape_checks"], values)
+        record = self.build(sketch_id, {**old["envelope"], **(envelope or {})}, plan, old["body_code"],
+                            old["shape_checks"], values)
+        # Provenance for the chat: the script body is copied unchanged, only the parameter line differs.
+        record["changed_from"] = {"revision": int(revision), "parameters": changes,
+                                  "script_body": f"identical to revision {int(revision)}"}
+        (self.draft_folder(sketch_id, record["revision"]) / "draft.json").write_text(json.dumps(record, indent=1),
+                                                                                     encoding="utf-8")
+        return record
+
+    def revision_source(self, sketch_id: str, revision: int) -> dict:
+        """What ran for a revision: the parameter line, the code Claude wrote, envelope, plan, result."""
+        record = self.draft(sketch_id, revision)
+        full = (self.draft_folder(sketch_id, revision) / "model.cadscript").read_text(encoding="utf-8")
+        keep = ("revision", "status", "stage", "error", "parameters", "envelope", "shape_checks", "plan",
+                "changed_from", "dimensions_mm", "volume_mm3", "script_sha256")
+        return {k: record.get(k) for k in keep if record.get(k) is not None} | {
+            "parameter_line": full.splitlines()[0] if record.get("parameters") else None,
+            "code": record.get("body_code", full)}
 
     def _score(self, sketch_id: str, folder: Path) -> dict | None:
         """Outline score against the boxed views, when the user/Claude set them. Never blocks a build."""

@@ -768,3 +768,20 @@ Founder: "Build 1, 2, 3 and 4". No AI request was made.
 - **Tests:** `tests/test_mcp_server.py` has 16 tests (parameters, change_parameters, unknown or unsafe names, line numbering, visible-edge hiding, edge scores and the mesh endpoint). Full suite: 485 passed.
 - **Real stdio run:** a parametric blank built and was then changed from height 25 to 20 with change_parameters; compare_with_sketch returned the edge scores and overlay. The smoke-test drafts were deleted.
 - **Not done:** a 3D view inside the chat itself (needs Claude Desktop). The test chat folder's open session still runs the old tool code; a new session picks up these changes.
+
+## Chat CAD tools: test chat on the new tools, two fixes — 15 December 2026
+
+Founder: "send the new tools to the chat and test". The old test chat still ran the previous server process (only the founder can reconnect it with /mcp), so a new session was started in `Sketch-to-CAD-chat` with a scripted functionality test on the OpenSketch Professional2 mouse (the founder's plan usage; no API request).
+- **Result** (checked against the saved drafts in `outputs/mcp/sketches/dacfad270d6d400aae694a7e2bb7f0a1/`): 4 builds.
+  - rev1 failed the bounds check (Z 38.058 vs 38.0).
+  - rev2 passed (60.005 × 110 × 38.017).
+  - rev3 was change_parameters height 38 → 30 and passed; its script body is byte-identical to rev2 and only the parameter line differs.
+  - rev4 was the deliberate error, reported as `Line 2: Script numeric value 60000 exceeds finite ±10000 limits`.
+  - The locked camera (az 57.5°, el 67.5°, from rev2) was reused without a box: stroke distance 1.29 then 1.31 %, edge recall 0.20 then 0.19.
+  - The red overlay showed about 80 % of the bold lines unexplained, because the test model's long axis lay along the box diagonal instead of left to right.
+  - The four-view picture was readable at 700 px. section_view and request_acceptance worked; nothing was accepted.
+- **Problems the test chat reported, now fixed:**
+  1. `language_reference` contained the app's JSON/assumption/question instructions plus a note to ignore them. It now returns a chat version: `CHAT_EDITS` in `mcp_server.py` replaces those sentences with chat wording (questions and estimates go to the user; hollow only when the user says so; a failed build is reported back). Each edit must match the shared prompt exactly once, so a later prompt change fails loudly; a test checks that no JSON/field_pointer/assumption wording is left. The app's own prompt is unchanged.
+  2. Claude could not read back a revision's code. The new `get_revision` tool returns the parameter line, the code Claude wrote, envelope, plan, shape checks and result. change_parameters results now carry `changed_from` (source revision, changed values, "script body identical").
+- **Not changed:** the steep fitted camera for a wrongly oriented model (the red lines flagged it); `refit_camera` exists for that.
+- **Tests:** `tests/test_mcp_server.py` has 17 tests. Full suite: 486 passed. A real stdio run listed 13 tools, and get_revision read back the test chat's rev3.

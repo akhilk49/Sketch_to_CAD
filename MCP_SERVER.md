@@ -17,7 +17,7 @@ Version 1, 11 December 2026; section views and camera fitting added 14 December 
 
 | Tool | What it does |
 |---|---|
-| `language_reference` | The CAD script rules. Claude reads it once per chat. |
+| `language_reference` | The CAD script rules, adapted for the chat: no JSON proposal; estimates and questions go to you. Claude reads it once per chat. |
 | `list_inbox` | Lists the sketches in `inbox/`. |
 | `load_sketch` | Copies a sketch into `outputs/mcp/sketches/<id>/` and shows a preview. |
 | `set_scale_and_views` | For orthographic sketches: one known size and a box around each view. Turns on outline scoring and shows the boxes for checking. |
@@ -27,6 +27,7 @@ Version 1, 11 December 2026; section views and camera fitting added 14 December 
 | `render_view` | One shaded view from any angle. Azimuth 0 is the front (seen from -Y), 90 is the right side (seen from +X); elevation 90 is the top. |
 | `section_view` | A cut through the model on an X, Y or Z plane. Filled area is material, so hollow walls, bores and cavities show; the section's size is given in mm. |
 | `compare_with_sketch` | The sketch and the model side by side. For a perspective sketch, Claude passes `object_box` (a box around the drawn object) once. The viewing angle is then fitted to the sketch's strokes and **locked for that sketch**, and the box is remembered, so every later revision is scored at the same angle and the **stroke distances compare**. It returns the model at that angle and its outline over the sketch. `refit_camera` fits the angle again. It also matches the model's **visible edges** (outline and creases) against the sketch's lines: edge precision (model edges lying on strokes) and edge recall (bold sketch lines a model edge explains). The overlay shows model edges in blue and unexplained bold lines in red, which marks missing or misplaced features. |
+| `get_revision` | Reads back exactly what a revision ran: its sizes line, the code Claude wrote, envelope, plan and result, and for a size change which revision it came from. |
 | `list_revisions` | The history: status, errors, sizes, scores and which revisions are accepted. |
 | `request_acceptance` | A link for you to review and accept a passed draft in the web app. |
 

@@ -124,7 +124,7 @@ def test_mcp_protocol_surface(store, monkeypatch):
             tools = {tool.name: tool for tool in (await client.list_tools()).tools}
             assert set(tools) == {"language_reference", "list_inbox", "load_sketch", "set_scale_and_views",
                                   "save_description", "build_draft", "render_view", "compare_with_sketch",
-                                  "list_revisions", "request_acceptance", "section_view", "change_parameters"}
+                                  "list_revisions", "request_acceptance", "section_view", "change_parameters", "get_revision"}
             assert not any("accept" == name or name.startswith("accept") for name in tools)
             assert tools["render_view"].annotations.read_only_hint
             reference = await client.call_tool("language_reference", {})
@@ -216,6 +216,10 @@ def test_named_parameters_change_a_size_without_a_rewrite(store):
     wider = store.change_parameters(sid, 1, {"width": 55}, {"width_mm": 55.0})
     assert wider["status"] == "passed" and wider["dimensions_mm"][0] == pytest.approx(55)
     assert wider["body_code"] == PARAMETRIC and "width 40 -> 55" in wider["plan"]
+    assert wider["changed_from"] == {"revision": 1, "parameters": {"width": 55}, "script_body": "identical to revision 1"}
+    source = store.revision_source(sid, 2)
+    assert source["code"] == PARAMETRIC and source["parameter_line"] == "width = 55.0; height = 20.0"
+    assert source["changed_from"]["revision"] == 1 and source["dimensions_mm"][0] == pytest.approx(55)
     assert (store.draft_folder(sid, 2) / "model.cadscript").read_text().startswith("width = 55.0; height = 20.0\n")
     with pytest.raises(ValueError, match="Unknown parameter"):
         store.change_parameters(sid, 1, {"depth": 3}, None)
@@ -241,3 +245,13 @@ def test_visible_edges_follow_creases_and_hide_the_back():
     angles = np.degrees(np.arctan2(offset[:, 1], offset[:, 0]))[(radius > 20) & (radius < 90)] % 360
     counts, _ = np.histogram(angles, bins=12, range=(0, 360))
     assert (counts > 10).sum() == 3                        # 3 visible creases leave the corner, not 6
+
+
+def test_chat_language_reference_has_no_app_proposal_wording():
+    """Every chat edit still matches the shared prompt, and no JSON-proposal wording is left."""
+    from sketch_to_cad.mcp_server import chat_language_reference, language_reference
+    text = chat_language_reference()
+    for word in ("JSON", "field_pointer", "assumption", "geometry_ir", "blocking question", "schema"):
+        assert word not in text
+    assert "RESTRICTED CadQuery" in text and "SMOOTH PRODUCT SHAPES" in text and "length_y_mm" in text
+    assert language_reference().startswith("CAD rules for this chat")
