@@ -220,6 +220,10 @@ def test_named_parameters_change_a_size_without_a_rewrite(store):
     source = store.revision_source(sid, 2)
     assert source["code"] == PARAMETRIC and source["parameter_line"] == "width = 55.0; height = 20.0"
     assert source["changed_from"]["revision"] == 1 and source["dimensions_mm"][0] == pytest.approx(55)
+    assert source["envelope"]["width_x_mm"] == 55 and "width_mm" not in source["envelope"]
+    assert "may be outdated" in wider["plan"]
+    rewritten = store.change_parameters(sid, 1, {"width": 50}, {"width_mm": 50.0}, "A 50 x 10 x 20 block.")
+    assert rewritten["plan"].endswith("A 50 x 10 x 20 block.") and "may be outdated" not in rewritten["plan"]
     assert (store.draft_folder(sid, 2) / "model.cadscript").read_text().startswith("width = 55.0; height = 20.0\n")
     with pytest.raises(ValueError, match="Unknown parameter"):
         store.change_parameters(sid, 1, {"depth": 3}, None)
@@ -250,8 +254,12 @@ def test_visible_edges_follow_creases_and_hide_the_back():
 def test_chat_language_reference_has_no_app_proposal_wording():
     """Every chat edit still matches the shared prompt, and no JSON-proposal wording is left."""
     from sketch_to_cad.mcp_server import chat_language_reference, language_reference
-    text = chat_language_reference()
-    for word in ("JSON", "field_pointer", "assumption", "geometry_ir", "blocking question", "schema"):
-        assert word not in text
-    assert "RESTRICTED CadQuery" in text and "SMOOTH PRODUCT SHAPES" in text and "length_y_mm" in text
+    text, smooth = chat_language_reference(), chat_language_reference(smooth_shapes=True)
+    for word in ("JSON", "field_pointer", "assumption", "geometry_ir", "blocking question", "schema",
+                 "blocks the proposal", "need user review"):
+        assert word not in smooth
+    assert "RESTRICTED CadQuery" in text and "length_y_mm" in text and "smooth_shapes=True" in text
+    assert "SMOOTH PRODUCT SHAPES" not in text and "loft stations evenly" not in text
+    assert "SMOOTH PRODUCT SHAPES" in smooth and "loft stations evenly" in smooth and "dimensioned mouse" in smooth
+    assert len(text) < 0.8 * len(smooth)
     assert language_reference().startswith("CAD rules for this chat")

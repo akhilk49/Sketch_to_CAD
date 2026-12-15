@@ -785,3 +785,18 @@ Founder: "send the new tools to the chat and test". The old test chat still ran 
   2. Claude could not read back a revision's code. The new `get_revision` tool returns the parameter line, the code Claude wrote, envelope, plan, shape checks and result. change_parameters results now carry `changed_from` (source revision, changed values, "script body identical").
 - **Not changed:** the steep fitted camera for a wrongly oriented model (the red lines flagged it); `refit_camera` exists for that.
 - **Tests:** `tests/test_mcp_server.py` has 17 tests. Full suite: 486 passed. A real stdio run listed 13 tools, and get_revision read back the test chat's rev3.
+
+## Chat CAD tools: second test chat (flange), five text fixes — 15 December 2026
+
+Founder: "send the new tools to the chat and test". A new session in `Sketch-to-CAD-chat` tested the tools on the OpenSketch Professional2 flange (founder's plan usage; no API request).
+- **Result** (checked against `outputs/mcp/sketches/17f475bc5c064d45818449459f887d44/`): 2 builds, both passed first time, all sizes named (n_holes included), flange Ø140 as the one known size.
+  - rev1, 140 × 140 × 65: stroke distance 1.42 %, edge F1 0.784. Camera az 355°, el 20°, judged right against the sketch.
+  - The red lines showed the drawn upper hub was taller than built. rev2, made with change_parameters `up_hub_h` 30 → 35 and a 70 mm envelope, scored 1.16 % and F1 0.845 on the same camera; its script body is identical to rev1.
+  - get_revision showed the parameter line, code and changed_from. The section showed the bore and bolt holes. The acceptance link was produced; nothing was accepted.
+- **Fixed from its report:**
+  1. Web-app wording left in the chat reference ("blocks the proposal", "These checks need user review") is replaced or removed.
+  2. Loft, spline and mouse advice is now optional: `language_reference(smooth_shapes=True)` adds it. The default text is 12.1k instead of 17.5k characters and carries a short core note (0.05 mm envelope, no bounding-box trims, XZ normal, when to ask for the smooth rules). The split uses exact markers that fail loudly if the shared prompt changes.
+  3. The four-view picture's panel labels were wrong for their projections. "RIGHT SIDE (front +Y left)" is really seen from -X, and "FRONT (looking from +Y)" from -Y. The labels are now TOP (seen from +Z, +Y up), LEFT SIDE (seen from -X, +Y left), FRONT (seen from -Y, +X right) and ISOMETRIC (seen from +X +Y, above). The pictures themselves are unchanged. This also applies to the app's exports and repair images from now on.
+  4. change_parameters takes an optional updated `plan`. Without one, the old plan is kept under a note that its sizes may be outdated.
+  5. get_revision reports the envelope with the chat names (width_x_mm, length_y_mm, height_z_mm).
+- **Tests:** 17 in `tests/test_mcp_server.py`. Full suite: 486 passed.

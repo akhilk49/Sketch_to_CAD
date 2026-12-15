@@ -57,7 +57,7 @@ def render_stl_views(path, output, label='CURRENT GENERATED CAD — compare with
     up=np.array([-.4,-.4,1]);up/=np.linalg.norm(up)
     depth=np.cross(up,right)
     transforms.append(np.array([right,up,depth]))
-    names=['TOP (front +Y upward)','RIGHT SIDE (front +Y left)','FRONT (looking from +Y)','ISOMETRIC (front +Y visible)']
+    names=['TOP (seen from +Z, +Y up)','LEFT SIDE (seen from -X, +Y left)','FRONT (seen from -Y, +X right)','ISOMETRIC (seen from +X +Y, above)']
     for i,(transform,name) in enumerate(zip(transforms,names)):
         left,top=30+750*(i%2),100+490*(i//2)
         draw.rounded_rectangle((left,top,left+710,top+465),radius=10,fill='white',outline='#cbd1dd',width=2)

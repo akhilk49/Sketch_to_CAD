@@ -87,25 +87,48 @@ CHAT_EDITS = (
     ("Use stable IDs starting with a letter. field_pointer values refer to geometry_ir,\ne.g. /depth_mm or /code. "
      "Unresolvable scope must have a blocking question.", "When the scope cannot be resolved, ask the user."),
     (" No automatic retries or repairs will execute.", " A failed build is reported to you: fix the cause and build again."),
+    (" These checks need user review.", ""),
+    (" review; any other keyword name blocks the proposal.", " the build runs; any other keyword name fails the build."),
 )
+# Loft and curved-surface advice (about half the text) is only sent when asked for: (start, end-exclusive) markers.
+SMOOTH_PARTS = (
+    ("For an incompletely\ndimensioned mouse", "When the scope cannot be resolved"),
+    ("Prefer 6–10 finite closed loft sections", "SMOOTH PRODUCT SHAPES"),
+    ("SMOOTH PRODUCT SHAPES", "\nConstructors: "),
+)
+CORE_LOFT_NOTE = ("Max envelope error is 0.05 mm; never trim the body with a bounding box to force it. XZ workplanes "
+                  "have a -Y normal: use cq.Workplane(\"XZ\", origin=(0, y, 0)) for a station at y. For lofts, splines "
+                  "and curved or organic bodies call language_reference(smooth_shapes=True) first.\n")
 
 
-def chat_language_reference() -> str:
+def chat_language_reference(smooth_shapes: bool = False) -> str:
     from .script_prompt import script_prompt
     text = script_prompt()
     for old, new in CHAT_EDITS:
         if text.count(old) != 1:
             raise RuntimeError(f"Chat language reference out of date with script_prompt: {old[:60]!r}")
         text = text.replace(old, new)
+    smooth = []
+    for start, end in SMOOTH_PARTS:
+        if text.count(start) != 1 or text.count(end) < 1 or text.index(end, text.index(start) + 1) < 0:
+            raise RuntimeError(f"Chat language reference out of date with script_prompt: {start[:60]!r}")
+        a = text.index(start)
+        b = text.index(end, a + 1)
+        smooth.append(text[a:b])
+        text = text[:a] + (CORE_LOFT_NOTE if start.startswith("Prefer") else "") + text[b:]
+    if smooth_shapes:
+        text += "\n\nLOFTS AND SMOOTH SHAPES\n" + "\n".join(smooth)
     return text
 
 
 @mcp.tool(annotations=READ, structured_output=False)
-def language_reference() -> str:
-    """The restricted CAD script language and modelling rules. Read once before the first build_draft."""
+def language_reference(smooth_shapes: bool = False) -> str:
+    """The restricted CAD script language and modelling rules. Read once before the first build_draft.
+    smooth_shapes=True adds the loft, spline and smooth-surface rules (mice, bottles, earbuds, handles,
+    any curved or organic body); leave it False for prismatic and turned parts."""
     return ("CAD rules for this chat. Your proposal is the build_draft arguments: width_x_mm, length_y_mm, "
             "height_z_mm, center_x_mm, center_y_mm, plan, code, parameters (named main sizes used in code) and "
-            "optional shape_checks. Questions and estimates go to the user in the chat.\n\n" + chat_language_reference())
+            "optional shape_checks. Questions and estimates go to the user in the chat.\n\n" + chat_language_reference(smooth_shapes))
 
 
 @mcp.tool(annotations=READ, structured_output=False)
@@ -200,16 +223,18 @@ async def build_draft(sketch_id: str, width_x_mm: float, length_y_mm: float, hei
 
 
 @mcp.tool(annotations=WRITE, structured_output=False)
-async def change_parameters(sketch_id: str, revision: int, changes: dict[str, float],
+async def change_parameters(sketch_id: str, revision: int, changes: dict[str, float], plan: str | None = None,
                             width_x_mm: float | None = None, length_y_mm: float | None = None,
                             height_z_mm: float | None = None, center_x_mm: float | None = None,
                             center_y_mm: float | None = None) -> list:
     """Rebuild a revision's exact code with some named parameters changed (e.g. the user says "make it
     80 wide"), as a new draft revision. No rewrite, so nothing else drifts. Give any envelope value the
-    change moves (it must still match the built solid within 0.05 mm); the others are kept."""
+    change moves (it must still match the built solid within 0.05 mm); the others are kept. Give an updated
+    plan when the change alters sizes the old plan states; otherwise the old plan is kept with a note that
+    its sizes may be outdated."""
     envelope = _envelope(width_x_mm, length_y_mm, height_z_mm, center_x_mm, center_y_mm)
     try:
-        record = await anyio.to_thread.run_sync(store.change_parameters, sketch_id, revision, changes, envelope)
+        record = await anyio.to_thread.run_sync(store.change_parameters, sketch_id, revision, changes, envelope, plan)
     except ValueError as error:
         _fail(error)
     return _built(sketch_id, record)

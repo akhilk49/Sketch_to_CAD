@@ -52,6 +52,7 @@ def png(image: Image.Image, max_px: int = CHAT_IMAGE_PX) -> bytes:
     return buffer.getvalue()
 
 
+CHAT_ENVELOPE = {"width_mm": "width_x_mm", "height_mm": "length_y_mm", "depth_mm": "height_z_mm"}
 PARAMETER_NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
 RESERVED_NAMES = {"cq", "math", "range", "abs", "min", "max", "result"}
 
@@ -260,7 +261,8 @@ class DraftStore:
         (folder / "draft.json").write_text(json.dumps(record, indent=1), encoding="utf-8")
         return record
 
-    def change_parameters(self, sketch_id: str, revision: int, changes: dict, envelope: dict | None) -> dict:
+    def change_parameters(self, sketch_id: str, revision: int, changes: dict, envelope: dict | None,
+                          plan: str | None = None) -> dict:
         """Rebuild an earlier revision's exact code with some parameter values changed (new revision)."""
         old = self.draft(sketch_id, revision)
         if not old.get("parameters"):
@@ -271,7 +273,8 @@ class DraftStore:
                              if unknown else "No parameter changes given.")
         values = {**old["parameters"], **changes}
         moved = "; ".join(f"{k} {old['parameters'][k]:g} -> {v:g}" for k, v in changes.items())
-        plan = f"Revision {revision} with parameters changed: {moved}.\n{old['plan']}"[:6000]
+        plan = (f"Revision {revision} with parameters changed: {moved}.\n" + (plan or (
+            f"Plan below is revision {revision}'s; sizes it states may be outdated by this change.\n{old['plan']}")))[:6000]
         record = self.build(sketch_id, {**old["envelope"], **(envelope or {})}, plan, old["body_code"],
                             old["shape_checks"], values)
         # Provenance for the chat: the script body is copied unchanged, only the parameter line differs.
@@ -287,7 +290,9 @@ class DraftStore:
         full = (self.draft_folder(sketch_id, revision) / "model.cadscript").read_text(encoding="utf-8")
         keep = ("revision", "status", "stage", "error", "parameters", "envelope", "shape_checks", "plan",
                 "changed_from", "dimensions_mm", "volume_mm3", "script_sha256")
-        return {k: record.get(k) for k in keep if record.get(k) is not None} | {
+        source = {k: record.get(k) for k in keep if record.get(k) is not None}
+        source["envelope"] = {CHAT_ENVELOPE.get(k, k): v for k, v in record["envelope"].items()}
+        return source | {
             "parameter_line": full.splitlines()[0] if record.get("parameters") else None,
             "code": record.get("body_code", full)}
 
