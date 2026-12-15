@@ -89,6 +89,9 @@ CHAT_EDITS = (
     (" No automatic retries or repairs will execute.", " A failed build is reported to you: fix the cause and build again."),
     (" These checks need user review.", ""),
     ("ESTIMATED SIZES (rough sketches; founder decision 9 Dec 2026):", "ESTIMATED SIZES (rough sketches):"),
+    ("Describe\nthe widest region, dome position, end shapes, lower front and visible features in plan.",
+     "Describe\nthe widest region, end shapes, domes or recesses and visible features in plan."),
+    ("including every union (wheel, button,\nboss).", "including every union (bosses, ribs, handles,\nbuttons)."),
     ("For an incompletely\ndimensioned mouse, you MAY", "For an incompletely\ndimensioned curved part, you MAY"),
     ("omitted or simplified wheel, button, mounting and underside details",
      "omitted or simplified details (wheels, buttons, mountings, undersides, labels, seams)"),
@@ -173,11 +176,40 @@ def set_scale_and_views(sketch_id: str, known_p1: list[float], known_p2: list[fl
             Image(data=marked, format="png")]
 
 
-@mcp.tool(annotations=WRITE, structured_output=False)
+DESCRIPTION_EXAMPLE = {
+    "summary": "L-bracket: base plate and upright plate joined at the back edge, two gussets.",
+    "overall": {"width_mm": {"name": "width (X)", "value_mm": 100, "source": "dimensioned"},
+                "height_mm": {"name": "length (Y)", "value_mm": 80, "source": "scaled"},
+                "depth_mm": {"name": "height (Z)", "value_mm": 70, "source": "estimated"}},
+    "hollow": "solid", "wall_mm": None,
+    "views": [{"view_id": "front", "kind": "front", "box": [0.05, 0.1, 0.5, 0.45]}],
+    "components": [{"component_id": "base", "name": "Base plate", "role": "main_body", "method": "box",
+                    "parent": None, "sizes": [{"name": "thickness", "value_mm": 10, "source": "estimated"}],
+                    "relations": "at Z=0, full width", "seen_in": [{"view_id": "front", "box": [0.05, 0.35, 0.5, 0.45]}],
+                    "confidence": "high", "notes": ""}],
+    "questions": [{"item_id": "q1", "text": "Are the slots through?", "answer": "yes"}]}
+
+
+def _description_help() -> str:
+    import json
+    from typing import get_args
+    from . import part_description as p
+    return (f"""Save the agreed part description as a new revision; use it to record the user's plain-word
+corrections before building. Exact format (all fields required, no others; IDs start with a letter):
+summary text; overall {{width_mm, height_mm, depth_mm}}, each a Size {{name, value_mm (number or null), source}},
+where overall.height_mm is the Y LENGTH and depth_mm the Z HEIGHT; source one of {list(get_args(p.Source))};
+hollow one of solid|hollow|unsure; wall_mm number or null (set it before building a hollow part);
+views [{{view_id, kind, box}}], kind one of {list(get_args(p.ViewKind))};
+components (1-24, at least one role main_body) [{{component_id, name, role, method, parent (component_id or
+null), sizes [Size], relations text, seen_in [{{view_id, box}}], confidence high|medium|low, notes text}}],
+role one of {list(get_args(p.Role))}, method one of {list(get_args(p.Method))};
+questions (0-6) [{{item_id, text, answer}}].
+Boxes here are FRACTIONS of the image, [x0, y0, x1, y1] from 0 to 1 (set_scale_and_views uses pixels).
+Minimal valid example: {json.dumps(DESCRIPTION_EXAMPLE)}""")
+
+
+@mcp.tool(annotations=WRITE, structured_output=False, description=_description_help())
 def save_description(sketch_id: str, description: dict) -> dict:
-    """Save the agreed part description (the app's PartDescription format: summary, overall sizes with
-    their source, solid/hollow and wall, views, components, questions) as a new revision. Use it to
-    record the user's plain-word corrections before building."""
     try:
         return store.save_description(sketch_id, description)
     except ValueError as error:
@@ -229,6 +261,7 @@ async def build_draft(sketch_id: str, width_x_mm: float, length_y_mm: float, hei
 
 @mcp.tool(annotations=WRITE, structured_output=False)
 async def change_parameters(sketch_id: str, revision: int, changes: dict[str, float], plan: str | None = None,
+                            shape_checks: ShapeChecks | None = None,
                             width_x_mm: float | None = None, length_y_mm: float | None = None,
                             height_z_mm: float | None = None, center_x_mm: float | None = None,
                             center_y_mm: float | None = None) -> list:
@@ -236,10 +269,13 @@ async def change_parameters(sketch_id: str, revision: int, changes: dict[str, fl
     80 wide"), as a new draft revision. No rewrite, so nothing else drifts. Give any envelope value the
     change moves (it must still match the built solid within 0.05 mm); the others are kept. Give an updated
     plan when the change alters sizes the old plan states; otherwise the old plan is kept with a note that
-    its sizes may be outdated."""
+    its sizes may be outdated. The revision's shape_checks are kept unless you pass new ones (pass
+    {"symmetry_x": false, "sections": []} to drop them when the change moves a checked section)."""
     envelope = _envelope(width_x_mm, length_y_mm, height_z_mm, center_x_mm, center_y_mm)
     try:
-        record = await anyio.to_thread.run_sync(store.change_parameters, sketch_id, revision, changes, envelope, plan)
+        checks = shape_checks.model_dump() if shape_checks else None
+        record = await anyio.to_thread.run_sync(store.change_parameters, sketch_id, revision, changes, envelope, plan,
+                                                checks)
     except ValueError as error:
         _fail(error)
     return _built(sketch_id, record)
@@ -288,7 +324,9 @@ async def compare_with_sketch(sketch_id: str, revision: int, azimuth_deg: float 
     content = [{"boxed_view_outline_scores": fidelity}] if fidelity else []
     if fit:
         return content + [fit, Image(data=image, format="png"), Image(data=overlay, format="png")]
-    return content + ["Visual comparison only (no object_box, no boxed views): no score.", Image(data=image, format="png")]
+    note = ("Side-by-side picture: visual only. The scores above are the boxed-view outline scores of this revision."
+            if fidelity else "Visual comparison only (no object_box, no boxed views): no score.")
+    return content + [note, Image(data=image, format="png")]
 
 
 @mcp.tool(annotations=READ, structured_output=False)

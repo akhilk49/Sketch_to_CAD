@@ -812,3 +812,21 @@ Founder: "send the new tools to the chat and test". A new session in `Sketch-to-
   - The red overlay flagged the unmodelled arched top and mid-height line. The test chat noted it would ask whether the bottle is hollow (the reference is).
   - Nothing was accepted.
 - **Fixed:** two leftovers in the chat reference. "founder decision 9 Dec 2026" is removed, and the mouse-specific loft wording is generalised ("dimensioned curved part", "for a smooth body", omitted details including labels and seams). Examples that name a mouse are kept. 17 MCP tests pass.
+
+## Chat CAD tools: fourth test chat (orthographic L-bracket), five fixes — 15 December 2026
+
+Founder: "send the new tools to the chat and test". The new session tested set_scale_and_views and save_description for the first time, on `examples/drawings/hand/synthetic_01.jpg` (founder's plan usage; no API request).
+- **Result** (checked against `outputs/mcp/sketches/976fd55371be4ae2b5764e5b50bbd726/`):
+  - The chat set the written 100 as the known size (0.1462 mm/px) and boxed front, top and right side. The returned marked image was right first time; it measured front 104.5 × 70.3, top 103.3 × 84.6, side 85.2 × 71.6 mm.
+  - rev1 (100 × 80 × 70, plates 10) passed: front IoU 0.950 / p95 2.92 mm, top 0.232 / 11.11, side 0.870 / 2.81.
+  - rev2 (change_parameters, plates 12) failed: the copied section check still said 10.
+  - rev3 (rebuild, plates 12): side 0.885 / 2.63. The top-view 0.232 is the known open-corner fill leak on this sketch (see 9 Dec), not the model.
+  - Nothing was accepted.
+- **Fixed:**
+  1. save_description's tool description now gives the exact PartDescription format with allowed values and a minimal valid example (checked by a test). It says that its boxes are image fractions while set_scale_and_views uses pixels. A refused save lists all problems (up to 12) at once.
+  2. Saved descriptions now carry the sketch's scale and view boxes (`has_measurement` was false).
+  3. change_parameters accepts new `shape_checks`; without them the old checks are kept, as before.
+  4. compare_with_sketch without a box no longer says "no score" right after returning the boxed-view scores.
+  5. Remaining mouse wording in the general rules is generalised ("dome position … lower front" and "(wheel, button, boss)").
+- **Not fixed:** the top-view outline fill on sketches with open corners (scorer change, left for later at the founder's choice).
+- **Tests:** 18 in `tests/test_mcp_server.py`. Full suite: 487 passed.

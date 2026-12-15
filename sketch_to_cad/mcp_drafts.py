@@ -174,17 +174,22 @@ class DraftStore:
     def save_description(self, sketch_id: str, description: dict) -> dict:
         try:
             checked = parts.PartDescription.model_validate(description)
-        except ValidationError as error:
-            raise ValueError(_first_error(error, "Description not saved")) from None
+        except ValidationError as error:  # every problem at once, so one fix round is enough
+            problems = [f"{'.'.join(str(x) for x in item['loc']) or 'description'}: "
+                        f"{item['msg'].removeprefix('Value error, ')}" for item in error.errors()[:12]]
+            raise ValueError(f"Description not saved, {error.error_count()} problem(s): " + " | ".join(problems)) from None
         folder = self.sketch_folder(sketch_id) / "description"
+        saved = self.measurement(sketch_id)
+        measurement = {"request": saved["request"], "result": saved["result"]} if saved else None
         if (folder / "description.json").is_file():
             record = parts.read_record(folder)
             parts._append(record, checked, "chat")
+            record["measurement"] = measurement  # the sketch's current scale and view boxes
             (folder / "description.json").write_text(json.dumps(record, indent=1), encoding="utf-8")
         else:
             folder.mkdir()
             info = self.sketch_info(sketch_id)
-            record = parts.create_record(folder, info["drawing"], info["sha256"], checked, "chat", None, None)
+            record = parts.create_record(folder, info["drawing"], info["sha256"], checked, "chat", None, measurement)
         return parts.public(record)
 
     # ---- drafts ---------------------------------------------------------------------------------
@@ -262,7 +267,7 @@ class DraftStore:
         return record
 
     def change_parameters(self, sketch_id: str, revision: int, changes: dict, envelope: dict | None,
-                          plan: str | None = None) -> dict:
+                          plan: str | None = None, shape_checks: dict | None = None) -> dict:
         """Rebuild an earlier revision's exact code with some parameter values changed (new revision)."""
         old = self.draft(sketch_id, revision)
         if not old.get("parameters"):
@@ -276,7 +281,7 @@ class DraftStore:
         plan = (f"Revision {revision} with parameters changed: {moved}.\n" + (plan or (
             f"Plan below is revision {revision}'s; sizes it states may be outdated by this change.\n{old['plan']}")))[:6000]
         record = self.build(sketch_id, {**old["envelope"], **(envelope or {})}, plan, old["body_code"],
-                            old["shape_checks"], values)
+                            old["shape_checks"] if shape_checks is None else shape_checks, values)
         # Provenance for the chat: the script body is copied unchanged, only the parameter line differs.
         record["changed_from"] = {"revision": int(revision), "parameters": changes,
                                   "script_body": f"identical to revision {int(revision)}"}
