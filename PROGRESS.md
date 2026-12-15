@@ -800,3 +800,15 @@ Founder: "send the new tools to the chat and test". A new session in `Sketch-to-
   4. change_parameters takes an optional updated `plan`. Without one, the old plan is kept under a note that its sizes may be outdated.
   5. get_revision reports the envelope with the chat names (width_x_mm, length_y_mm, height_z_mm).
 - **Tests:** 17 in `tests/test_mcp_server.py`. Full suite: 486 passed.
+
+## Chat CAD tools: third test chat (shampoo bottle), two wording fixes — 15 December 2026
+
+Founder: "send the new tools to the chat and test". A new session in `Sketch-to-CAD-chat` tested the tools on the OpenSketch Professional2 shampoo bottle (founder's plan usage; no API request).
+- **Result** (checked against `outputs/mcp/sketches/503df30b14ae45a8b5cbaef6edeb8d48/`):
+  - It used the default language_reference, then asked for `smooth_shapes=True` for the curved part, as intended.
+  - rev1 passed first time: a smooth loft through 9 exact ellipses, 80 × 45 × 200 (height given, the rest estimated), stroke distance 0.92 %, edge F1 0.472.
+  - rev2 was change_parameters base 58 × 30 → 46 × 24 with a new plan (script body identical, no "outdated" note, chat envelope names in get_revision): 0.91 %, F1 0.478.
+  - The corrected panel labels matched render_view.
+  - The red overlay flagged the unmodelled arched top and mid-height line. The test chat noted it would ask whether the bottle is hollow (the reference is).
+  - Nothing was accepted.
+- **Fixed:** two leftovers in the chat reference. "founder decision 9 Dec 2026" is removed, and the mouse-specific loft wording is generalised ("dimensioned curved part", "for a smooth body", omitted details including labels and seams). Examples that name a mouse are kept. 17 MCP tests pass.

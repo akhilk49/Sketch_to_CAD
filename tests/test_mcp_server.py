@@ -256,10 +256,10 @@ def test_chat_language_reference_has_no_app_proposal_wording():
     from sketch_to_cad.mcp_server import chat_language_reference, language_reference
     text, smooth = chat_language_reference(), chat_language_reference(smooth_shapes=True)
     for word in ("JSON", "field_pointer", "assumption", "geometry_ir", "blocking question", "schema",
-                 "blocks the proposal", "need user review"):
+                 "blocks the proposal", "need user review", "founder", "dimensioned mouse", "for a mouse"):
         assert word not in smooth
     assert "RESTRICTED CadQuery" in text and "length_y_mm" in text and "smooth_shapes=True" in text
     assert "SMOOTH PRODUCT SHAPES" not in text and "loft stations evenly" not in text
-    assert "SMOOTH PRODUCT SHAPES" in smooth and "loft stations evenly" in smooth and "dimensioned mouse" in smooth
+    assert "SMOOTH PRODUCT SHAPES" in smooth and "loft stations evenly" in smooth and "dimensioned curved part" in smooth
     assert len(text) < 0.8 * len(smooth)
     assert language_reference().startswith("CAD rules for this chat")

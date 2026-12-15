@@ -88,11 +88,16 @@ CHAT_EDITS = (
      "Unresolvable scope must have a blocking question.", "When the scope cannot be resolved, ask the user."),
     (" No automatic retries or repairs will execute.", " A failed build is reported to you: fix the cause and build again."),
     (" These checks need user review.", ""),
+    ("ESTIMATED SIZES (rough sketches; founder decision 9 Dec 2026):", "ESTIMATED SIZES (rough sketches):"),
+    ("For an incompletely\ndimensioned mouse, you MAY", "For an incompletely\ndimensioned curved part, you MAY"),
+    ("omitted or simplified wheel, button, mounting and underside details",
+     "omitted or simplified details (wheels, buttons, mountings, undersides, labels, seams)"),
+    ("Prefer 6–10 finite closed loft sections for a mouse,", "Prefer 6–10 finite closed loft sections for a smooth body,"),
     (" review; any other keyword name blocks the proposal.", " the build runs; any other keyword name fails the build."),
 )
 # Loft and curved-surface advice (about half the text) is only sent when asked for: (start, end-exclusive) markers.
 SMOOTH_PARTS = (
-    ("For an incompletely\ndimensioned mouse", "When the scope cannot be resolved"),
+    ("For an incompletely\ndimensioned curved part", "When the scope cannot be resolved"),
     ("Prefer 6–10 finite closed loft sections", "SMOOTH PRODUCT SHAPES"),
     ("SMOOTH PRODUCT SHAPES", "\nConstructors: "),
 )
