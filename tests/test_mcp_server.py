@@ -293,3 +293,14 @@ def test_score_survives_open_corners_and_a_box_touching_the_outline():
     tight = drawn_silhouette(image, (99, 99, 302, 202), strip_crossing=True)
     for mask in (gap, tight):
         assert 0.9 * 200 * 100 < mask.sum() < 1.1 * 203 * 103, mask.sum()
+
+
+def test_failed_symmetry_says_how_much_and_where(store):
+    """A one-sided boss: the error names the mirror plane, the unmatched volume and its location."""
+    sid = store.load_sketch("inbox/block.png")[0]["sketch_id"]
+    code = BOX + "\nresult = result.union(cq.Workplane('XY').box(4, 4, 4).translate((22, 0, 10)))"
+    record = store.build(sid, {**ENVELOPE, "width_mm": 44.0, "center_x_mm": 2.0}, "p", code, {"symmetry_x": True, "sections": []})
+    assert record["status"] == "failed"
+    assert "Mirror plane X = 2" in record["error"] and "mm3" in record["error"] and "within X" in record["error"]
+    from sketch_to_cad.mcp_server import ShapeChecks
+    assert "X = center_x_mm" in ShapeChecks.model_json_schema()["properties"]["symmetry_x"]["description"]

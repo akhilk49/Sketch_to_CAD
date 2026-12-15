@@ -85,6 +85,7 @@ Then check it with `/mcp` in Claude Code. The Code tab of Claude Desktop also re
 ## Limits
 
 - Outline scores cover the outer outline of boxed views only. They are not proof of a correct part.
+- Known scorer limit: when a hand drawing closes part of an outline only with a dimension's extension line (which runs on past the view and is therefore discarded), that part of the view is not filled and scores too low. Example: the pump housing's base plate (`synthetic_03`, front view); the true reference model also scores only 0.757 there. Read such a view's overlay instead of its number. The scorer does handle open corners and a box touching the outline (fixed 15 Dec 2026).
 - The **stroke distance** for perspective sketches is the mean distance from the model's outline to the nearest sketch stroke, as a % of the object box diagonal (lower is closer). Use it to compare revisions of one part against the same sketch and box, not as a pass mark.
   - The fitted viewing angle is often not the sketch's real angle.
   - Construction lines can make a wrong shape look acceptable.

@@ -42,6 +42,7 @@ class ViewBox(BaseModel):
 
 
 class SectionCheck(BaseModel):
+    """The slice of the final solid at Y = y_mm: its X extent and its own Z extent (top minus bottom), 0.1 mm."""
     model_config = ConfigDict(extra="forbid")
     y_mm: float
     width_mm: float
@@ -50,7 +51,8 @@ class SectionCheck(BaseModel):
 
 class ShapeChecks(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    symmetry_x: bool = False
+    symmetry_x: bool = Field(default=False, description="Require the solid to be its own mirror image about the "
+                             "plane X = center_x_mm (left/right symmetric). Leave false if any feature is on one side only.")
     sections: list[SectionCheck] = Field(default_factory=list, max_length=16)
 
 

@@ -82,7 +82,13 @@ def validate_script_shape(shape, spec):
                                  "construction rather than forcing the envelope.")
             difference = remainder.Volume(tol=1e-10)
             if not math.isfinite(difference) or abs(difference)/volume > 1e-5:
-                raise ValueError("Reviewed X symmetry check failed: the body has an asymmetric shape despite matching overall bounds.")
+                where = remainder.BoundingBox()  # the material that has no mirror twin: tells what to fix
+                raise ValueError("Reviewed X symmetry check failed: the body has an asymmetric shape despite matching overall "
+                                 f"bounds. Mirror plane X = {cx:g}; {difference:.1f} mm3 ({100 * difference / volume:.2f} % "
+                                 f"of the body) has no mirror twin, within X {where.xmin:.1f}..{where.xmax:.1f}, "
+                                 f"Y {where.ymin:.1f}..{where.ymax:.1f}, Z {where.zmin:.1f}..{where.zmax:.1f} mm. The plane is the "
+                                 "centre of the overall X size, so a feature on one side also shifts it. Make that feature "
+                                 "symmetric, or drop the symmetry check if the drawing is asymmetric there.")
             report["symmetry_x"] = {"verified": True, "one_sided_difference_mm3": difference,
                                     "max_relative_difference": 1e-5}
         results = []

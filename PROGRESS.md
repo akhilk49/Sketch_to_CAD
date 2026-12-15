@@ -852,3 +852,18 @@ Founder: "send the new tools to the chat and test", then "fix the scorer and 1�
   2. build_draft results now say which shape checks passed ("passed: X symmetry, section at Y=0" or "none given").
   3. save_description returns `description_revision`, numbered separately from draft revisions.
 - **Tests:** full suite 488 passed.
+
+## Sixth test chat (pump housing); symmetry message; scorer limit recorded — 15 December 2026
+
+Founder: "test out", then "do both". The test session used only the tool texts on `examples/drawings/hand/synthetic_03.jpg` (founder's plan usage; no API request).
+- **Result** (`outputs/mcp/sketches/210b81dbcbeb44f28222fb7c99582b0e/`):
+  - save_description worked first try: description_revision 1, has_measurement true.
+  - rev1 correctly failed X symmetry (the inlet boss is on +X only).
+  - rev2 passed ("passed: section at Y=0, section at Y=50", with the Y=0 section through the boss and bore at 120 × 85).
+  - rev3 (change_parameters: body and spigot heights) passed first time: side IoU 0.906 → 0.917, top 0.935, front 0.739 → 0.718.
+  - section_view at Y=0 showed the bores and bolt holes. Nothing was accepted.
+- **Front view (about 0.72):** this is not the open-corner bug. The base plate's right end is drawn only by the 120 dimension's extension line, which runs past the view box and is correctly discarded, and the plate's bottom line stops short, so the plate outline really is open. The true reference model scores 0.757 there with both the old and the new scorer. This is recorded as a known limit in MCP_SERVER.md; there is no safe general closing rule, because guessing would also fill real notches.
+- **Fixed:**
+  1. A failed X-symmetry check now names the mirror plane (the centre of the overall X size), the unmatched volume (mm³ and %) and its bounding box, with advice. Example: a 4 mm boss gave 787.5 mm³, 9.71 %.
+  2. The `symmetry_x` field and section checks are documented in the tool schema: a mirror about X = center_x_mm, and section = the slice at Y with its X extent and own Z extent.
+- **Tests:** a new test in `tests/test_mcp_server.py` (20 there).
