@@ -64,8 +64,8 @@ def test_load_scale_build_render_compare(store):
     assert store.revisions(sid)[0]["accepted"] is False
     assert "description" not in json.dumps(store.revisions(sid))
     saved = store.save_description(sid, DESCRIPTION)
-    assert saved["revision"] == 1 and saved["author"] == "chat"
-    assert store.save_description(sid, DESCRIPTION)["revision"] == 2
+    assert saved["description_revision"] == 1 and saved["author"] == "chat" and "revision" not in saved
+    assert store.save_description(sid, DESCRIPTION)["description_revision"] == 2
     with pytest.raises(ValueError, match="Description not saved") as refused:
         store.save_description(sid, {**DESCRIPTION, "code": "x", "hollow": "maybe", "summary": 3})
     assert "3 problem(s)" in str(refused.value) and "hollow" in str(refused.value) and "code" in str(refused.value)
@@ -227,6 +227,8 @@ def test_named_parameters_change_a_size_without_a_rewrite(store):
     checked = store.change_parameters(sid, 1, {"width": 45}, {"width_mm": 45.0}, None,
                                       {"symmetry_x": True, "sections": [{"y_mm": 0, "width_mm": 45, "height_mm": 20}]})
     assert checked["status"] == "passed" and checked["shape_checks"]["sections"][0]["width_mm"] == 45
+    assert checked["shape_checks_passed"] == "passed: X symmetry, section at Y=0"
+    assert first["shape_checks_passed"] == "none given"
     rewritten = store.change_parameters(sid, 1, {"width": 50}, {"width_mm": 50.0}, "A 50 x 10 x 20 block.")
     assert rewritten["plan"].endswith("A 50 x 10 x 20 block.") and "may be outdated" not in rewritten["plan"]
     assert (store.draft_folder(sid, 2) / "model.cadscript").read_text().startswith("width = 55.0; height = 20.0\n")
@@ -262,7 +264,7 @@ def test_chat_language_reference_has_no_app_proposal_wording():
     text, smooth = chat_language_reference(), chat_language_reference(smooth_shapes=True)
     for word in ("JSON", "field_pointer", "assumption", "geometry_ir", "blocking question", "schema",
                  "blocks the proposal", "need user review", "founder", "dimensioned mouse", "for a mouse",
-                 "dome position", "wheel, button"):
+                 "dome position", "wheel, button", "Never put a section station"):
         assert word not in smooth
     assert "RESTRICTED CadQuery" in text and "length_y_mm" in text and "smooth_shapes=True" in text
     assert "SMOOTH PRODUCT SHAPES" not in text and "loft stations evenly" not in text
@@ -276,3 +278,18 @@ def test_description_help_example_is_valid():
     from sketch_to_cad.part_description import PartDescription
     PartDescription.model_validate(DESCRIPTION_EXAMPLE)
     assert "FRACTIONS" in _description_help() and "Y LENGTH" in _description_help()
+
+
+def test_score_survives_open_corners_and_a_box_touching_the_outline():
+    """Hand-sketch failures from the chat tests: a corner gap wider than the 3 px bridge, and a view box
+    drawn so tight that the outline touches its edge. Both used to leave a sliver (IoU 0.23 and 0.002)."""
+    import numpy as np
+    from sketch_to_cad.fidelity import drawn_silhouette
+    image = Image.new("L", (400, 300), 255)
+    draw = ImageDraw.Draw(image)
+    draw.line([(100, 100), (290, 100)], fill=0, width=3)              # top edge stops 10 px short of the corner
+    draw.line([(300, 110), (300, 200), (100, 200), (100, 100)], fill=0, width=3)
+    gap = drawn_silhouette(image, (80, 80, 320, 220), strip_crossing=True)
+    tight = drawn_silhouette(image, (99, 99, 302, 202), strip_crossing=True)
+    for mask in (gap, tight):
+        assert 0.9 * 200 * 100 < mask.sum() < 1.1 * 203 * 103, mask.sum()

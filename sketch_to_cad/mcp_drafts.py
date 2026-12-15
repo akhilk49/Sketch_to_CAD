@@ -190,7 +190,9 @@ class DraftStore:
             folder.mkdir()
             info = self.sketch_info(sketch_id)
             record = parts.create_record(folder, info["drawing"], info["sha256"], checked, "chat", None, measurement)
-        return parts.public(record)
+        shown = parts.public(record)
+        # Descriptions have their own numbering, separate from draft revisions.
+        return {"description_revision": shown.pop("revision"), "description_revisions": shown.pop("revisions"), **shown}
 
     # ---- drafts ---------------------------------------------------------------------------------
     def _drafts(self, sketch_id: str) -> Path:
@@ -260,6 +262,10 @@ class DraftStore:
                           bounds_mm=report["step_round_trip"]["bounds_mm"],
                           volume_mm3=report["step_round_trip"]["volume_mm3"])
             record["fidelity"] = self._score(sketch_id, folder)
+            cad = report["step_round_trip"]
+            passed = (["X symmetry"] if "symmetry_x" in cad else []) + \
+                [f"section at Y={r['y_mm']:g}" for r in cad.get("reviewed_sections", [])]
+            record["shape_checks_passed"] = ("passed: " + ", ".join(passed)) if passed else "none given"
         if header and record["error"]:  # line numbers of the code Claude wrote, not of the added parameter line
             record["error"] = re.sub(r"Line (\d+):", lambda m: "Parameter line:" if m.group(1) == "1"
                                      else f"Line {int(m.group(1)) - 1}:", record["error"])

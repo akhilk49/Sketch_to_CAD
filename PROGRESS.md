@@ -830,3 +830,25 @@ Founder: "send the new tools to the chat and test". The new session tested set_s
   5. Remaining mouse wording in the general rules is generalised ("dome position … lower front" and "(wheel, button, boss)").
 - **Not fixed:** the top-view outline fill on sketches with open corners (scorer change, left for later at the founder's choice).
 - **Tests:** 18 in `tests/test_mcp_server.py`. Full suite: 487 passed.
+
+## Outline scorer fixed for hand sketches; fifth test chat (bearing block) — 15 December 2026
+
+Founder: "send the new tools to the chat and test", then "fix the scorer and 1–3". The test session used only the tool texts on `examples/drawings/hand/synthetic_02.jpg` (founder's plan usage; no API request).
+- **Test result** (`outputs/mcp/sketches/013bae2ee5b04c7aaca8458082b6731b/`):
+  - save_description worked first try with has_measurement true.
+  - rev1 passed with 10 parameters and shape checks. rev2 (change_parameters corner_r 5 → 12 with new checks) failed exactly: its section at Y=-31 fell in the new corner rounding. rev3 passed: top IoU 0.841 → 0.850.
+  - The compare note was correct and get_revision showed plan, checks and changed_from. Nothing was accepted.
+  - The front view scored 0.002 in every build.
+- **Scorer bug** (`fidelity.drawn_silhouette`, also used by the web app's score after Generate). Two causes:
+  1. Open corners in hand-drawn outlines (wider than the 3 px bridge) let the background fill leak in. This was known on synthetic_01's top view (0.23).
+  2. A view box drawn so tight that the outline touches its edge made `part_mask` treat the whole outline as a crossing dimension line (886 of 11,337 ink px kept).
+- **Fix:**
+  - If stripping crossing ink would remove more than 70 % of it, the ink is kept.
+  - If the usual fill covers less than half of a gap-tolerant "span fill" (between the outermost ink in each row AND each column), the span fill is used instead. The span fill is only a fallback, because it also fills pockets closed on both axes.
+  - set_scale_and_views now asks for 10-20 px of margin around each view.
+- **Check:** the true reference models were scored against all 7 boxed synthetic hand sketches with the old and new code. Only the leaked view changed (synthetic-01 TOP 0.227 → 0.940); the other 19 views were identical. The chat drafts re-scored: bearing FRONT 0.002 → 0.865, L-bracket TOP 0.232 → 0.962. A new test reproduces both failures (the old code leaves a 1,740 px sliver).
+- **Also fixed:**
+  1. The chat rule on section stations inside added features now allows giving the size including the feature, so a section through a central boss is possible.
+  2. build_draft results now say which shape checks passed ("passed: X symmetry, section at Y=0" or "none given").
+  3. save_description returns `description_revision`, numbered separately from draft revisions.
+- **Tests:** full suite 488 passed.

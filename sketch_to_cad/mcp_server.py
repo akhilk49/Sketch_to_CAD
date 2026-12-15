@@ -92,6 +92,10 @@ CHAT_EDITS = (
     ("Describe\nthe widest region, dome position, end shapes, lower front and visible features in plan.",
      "Describe\nthe widest region, end shapes, domes or recesses and visible features in plan."),
     ("including every union (wheel, button,\nboss).", "including every union (bosses, ribs, handles,\nbuttons)."),
+    ("Never put a section station inside the Y range occupied by an added feature;\nkeep each station at least "
+     "1 mm outside every feature's Y extent, or omit it.",
+     "A station inside an added feature's Y range measures that feature too: either give the size including\n"
+     "it (e.g. plate plus central boss) or keep the station at least 1 mm outside the feature's Y extent."),
     ("For an incompletely\ndimensioned mouse, you MAY", "For an incompletely\ndimensioned curved part, you MAY"),
     ("omitted or simplified wheel, button, mounting and underside details",
      "omitted or simplified details (wheels, buttons, mountings, undersides, labels, seams)"),
@@ -165,7 +169,9 @@ def set_scale_and_views(sketch_id: str, known_p1: list[float], known_p2: list[fl
                         views: list[ViewBox], known_label: str = "") -> list:
     """For orthographic sketches: one known size (two end points in original pixels and its length in mm)
     and a box around each drawn view. Measures outer outlines locally and turns on outline scoring for
-    every later build. Returns the measurements and an image with the boxes for the user to check."""
+    every later build. Leave about 10-20 px of paper between each box and its view's outline (a box touching
+    the outline spoils the scores); keep other views and notes outside the box. Returns the measurements and
+    an image with the boxes for the user to check."""
     request = {"known_p1": known_p1, "known_p2": known_p2, "known_mm": known_mm, "known_label": known_label,
                "views": [v.model_dump() for v in views]}
     try:
@@ -224,6 +230,7 @@ def _built(sketch_id: str, record: dict) -> list:
         return [f"revision {revision}{source}: FAILED at {record['stage']}.\n{record['error']}"]
     summary = {"revision": revision, "status": record["status"], "parameters": record.get("parameters") or None,
                "changed_from": record.get("changed_from"),
+               "shape_checks": record.get("shape_checks_passed"),
                "dimensions_mm": [round(v, 3) for v in record["dimensions_mm"]],
                "bounds_mm": [[round(v, 3) for v in pair] for pair in record["bounds_mm"]],
                "volume_mm3": round(record["volume_mm3"], 1), "fidelity": record.get("fidelity")}

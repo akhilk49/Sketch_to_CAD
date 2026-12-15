@@ -32,7 +32,10 @@ def drawn_silhouette(image, box, threshold=170, strip_crossing=False):
     x0, y0, x1, y1 = (int(round(v)) for v in box)
     ink = ink_mask(image.crop((x0, y0, x1, y1)), threshold)
     if strip_crossing:
-        ink = part_mask(ink)
+        part = part_mask(ink)
+        # A box drawn tight enough to touch the outline makes the outline itself "cross the edge"; stripping
+        # would then throw the view away (measured: 886 of 11,337 ink px left). Keep the ink in that case.
+        ink = part if part.sum() >= 0.3 * ink.sum() else ink
     # Bridge small gaps in the linework, call everything reachable from the box edge
     # background, then shrink back by the same amount. Keep the largest body only.
     r = 3
@@ -43,10 +46,35 @@ def drawn_silhouette(image, box, threshold=170, strip_crossing=False):
     if not strip_crossing:
         solid = ndimage.binary_opening(solid, np.ones((7, 7)))
     labels, n = ndimage.label(solid)
+    span = _span_fill(ink)
     if n == 0:
-        raise ValueError("No closed outline found in view box.")
+        if span.sum() < 400:
+            raise ValueError("No closed outline found in view box.")
+        return span
     sizes = ndimage.sum(solid, labels, range(1, n + 1))
-    return labels == (int(np.argmax(sizes)) + 1)
+    filled = labels == (int(np.argmax(sizes)) + 1)
+    # A gap in a hand-drawn outline wider than the bridge lets the background fill leak inside, leaving
+    # a sliver (measured: 0.2-0.5 % of the view on two hand sketches). Then use the span fill instead.
+    return span if filled.sum() < 0.5 * span.sum() else filled
+
+
+def _span_fill(ink):
+    """Gap-tolerant fill: inside = between the outermost ink in its row AND in its column. Exact for
+    shapes whose every row and column crosses the outline once (L, T, U, plates, bosses); it closes
+    open corners but also fills pockets that are closed on both axes, so it is only a fallback."""
+    rows = np.zeros_like(ink)
+    cols = np.zeros_like(ink)
+    for r in np.flatnonzero(ink.any(axis=1)):
+        xs = np.flatnonzero(ink[r])
+        rows[r, xs[0]:xs[-1] + 1] = True
+    for c in np.flatnonzero(ink.any(axis=0)):
+        ys = np.flatnonzero(ink[:, c])
+        cols[ys[0]:ys[-1] + 1, c] = True
+    fill = ndimage.binary_opening(rows & cols, np.ones((3, 3)))   # drop 1-2 px stroke-only spans
+    labels, n = ndimage.label(fill)
+    if n == 0:
+        return fill
+    return labels == (int(np.argmax(ndimage.sum(fill, labels, range(1, n + 1)))) + 1)
 
 
 def model_silhouette(triangles, right, up, px_per_mm, pad=40):
