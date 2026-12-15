@@ -34,7 +34,8 @@ def check_not_self_intersecting(shape):
     raise ValueError("The surface folds or intersects itself" + (f" near Y={where:.0f} mm" if where is not None else "")
                      + ". This usually comes from a loft between neighbouring sections of very different size, for "
                      "example a tiny end cap right next to a large section. Make sizes change gradually between "
-                     "neighbouring stations.")
+                     "neighbouring stations. It also happens where two bodies are joined or filleted along faces that touch exactly "
+                     "(coincident or tangent surfaces): move one body slightly inside the other, or reduce the fillet.")
 
 
 def validate_script_shape(shape, spec):

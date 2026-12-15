@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <title>Accept chat draft · Sketch-to-CAD</title>
 <link rel="stylesheet" href="/assets/style.css">
+<script type="importmap">{"imports":{"three":"/vendor/build/three.module.js"}}</script>
 <style>
   body { max-width: 1200px; margin: 0 auto; padding: 24px; }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
@@ -12,17 +13,22 @@
   .mcp-warn { padding: 12px; border-radius: 8px; background: #fff4d6; color: #4a3b00; }
   .mcp-ok { padding: 12px; border-radius: 8px; background: #dff5e3; color: #14451f; }
   .mcp-bad { padding: 12px; border-radius: 8px; background: #fde2e2; color: #5c1111; }
+  #viewport3d { height: 460px; position: relative; border: 1px solid #cbd1dd; border-radius: 8px; overflow: hidden;
+                background: radial-gradient(ellipse at center, #333847 0, #1a1e27 70%); }
+  #viewport3d canvas { position: absolute; inset: 0; display: block; }
   table { border-collapse: collapse; } td, th { padding: 4px 10px; border-bottom: 1px solid #cbd1dd; text-align: left; }
 </style>
 </head>
 <body>
 <h1>Review a chat draft</h1>
-<p id="status" class="mcp-warn">Loading…</p>
+<p id="draft-status" class="mcp-warn">Loading…</p>
 <section id="content" hidden>
   <p><strong>Sketch:</strong> <span id="sketch"></span> · <strong>Revision:</strong> <span id="revision"></span></p>
   <p class="mcp-warn">This model was built by Claude in the chat as a draft, without your review of each revision. It passed the
     automatic checks (one valid solid, size within 0.05 mm of its declared envelope, STEP round trip, closed STL). Those checks
     do not prove it matches your sketch. Accept only if it is the part you want.</p>
+  <h2>3D model <span class="muted" id="viewer-note">drag to rotate, scroll to zoom, right-drag to pan</span></h2>
+  <div id="viewport3d" aria-label="Rotatable 3D view of the built model"></div>
   <h2>Sketch and model</h2>
   <div class="pair"><img id="drawing" alt="Source sketch"><img id="views" alt="Four views of the built model"></div>
   <div id="overlay" hidden><h2>Outline match (red = drawn only, blue = model only)</h2><table id="scores"></table><img id="overlayImg" alt="Outline overlay"></div>
@@ -33,6 +39,6 @@
   <label><input type="checkbox" id="confirm"> I reviewed this revision and accept it as my result.</label>
   <p><button id="accept" disabled>Accept this revision</button></p>
 </section>
-<script src="/assets/mcp_accept.js"></script>
+<script type="module" src="/assets/mcp_accept.js"></script>
 </body>
 </html>

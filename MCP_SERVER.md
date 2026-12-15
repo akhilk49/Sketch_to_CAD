@@ -22,15 +22,17 @@ Version 1, 11 December 2026; section views and camera fitting added 14 December 
 | `load_sketch` | Copies a sketch into `outputs/mcp/sketches/<id>/` and shows a preview. |
 | `set_scale_and_views` | For orthographic sketches: one known size and a box around each view. Turns on outline scoring and shows the boxes for checking. |
 | `save_description` | Saves the agreed part description, including your corrections, as a new revision. |
-| `build_draft` | Builds in the worker. Returns pass or the exact error, size, volume, four views and, when views are boxed, outline scores with an overlay. |
+| `build_draft` | Builds in the worker. Claude names the main sizes as `parameters` (e.g. `body_width`), which become the script's first line. Returns pass or the exact error, size, volume, four views and, when views are boxed, outline scores with an overlay. |
+| `change_parameters` | Rebuilds a revision's exact script with some named sizes changed ("make it 80 wide") as a new revision: no rewrite, so nothing else drifts, and it costs far less plan usage. |
 | `render_view` | One shaded view from any angle. Azimuth 0 is the front (seen from -Y), 90 is the right side (seen from +X); elevation 90 is the top. |
 | `section_view` | A cut through the model on an X, Y or Z plane. Filled area is material, so hollow walls, bores and cavities show; the section's size is given in mm. |
-| `compare_with_sketch` | The sketch and the model side by side. For a perspective sketch, Claude passes `object_box` (a box around the drawn object): the viewing angle is then fitted to the sketch's strokes, and you get a **stroke distance** plus an overlay of the model's outline on the sketch. |
+| `compare_with_sketch` | The sketch and the model side by side. For a perspective sketch, Claude passes `object_box` (a box around the drawn object) once. The viewing angle is then fitted to the sketch's strokes and **locked for that sketch**, and the box is remembered, so every later revision is scored at the same angle and the **stroke distances compare**. It returns the model at that angle and its outline over the sketch. `refit_camera` fits the angle again. It also matches the model's **visible edges** (outline and creases) against the sketch's lines: edge precision (model edges lying on strokes) and edge recall (bold sketch lines a model edge explains). The overlay shows model edges in blue and unexplained bold lines in red, which marks missing or misplaced features. |
 | `list_revisions` | The history: status, errors, sizes, scores and which revisions are accepted. |
 | `request_acceptance` | A link for you to review and accept a passed draft in the web app. |
 
 Files:
 - `outputs/mcp/sketches/<id>/drafts/rev-NNN/`: each draft's script, record and export.
+- The acceptance page shows the model in a rotatable 3D view, next to the four views, the plan and the script.
 - `outputs/mcp/accepted/<id>-rev-NNN/`: accepted results (STEP, STL, validation, views, scores and `acceptance_receipt.json`).
 
 ## Set up Claude Desktop (once)
@@ -93,5 +95,12 @@ Then check it with `/mcp` in Claude Code. The Code tab of Claude Desktop also re
     - The mouse revision with wrong widths scored 1.04 %, against 0.63 % for the corrected one.
 - A draft that passes its checks matches its own declared envelope. That says nothing about whether it matches the sketch.
 - Desktop chat stops a tool call after about 180 s. The worker stops at 90 s, so heavy models may still hit the 180 s limit.
+- First test chat (hair dryer, 14 Dec 2026, Claude Code): 13 builds, 7 comparisons and 3 sections in about 1.5 hours of chatting. It made 69 model requests; context grew from 75k tokens (Claude Code's own start) to 165k, mostly from images and Claude's own scripts. Totals: about 7.7 million cached-read input tokens, 0.77 million cache-write tokens and 73k output tokens.
+- Pictures sent to the chat are shrunk since 14 Dec 2026: the four-view sheet is 700 px wide (about 475 tokens instead of 2,160) and the other pictures are at most 800 px.
 - Each image Claude looks at costs plan usage, about 1,300 tokens for a 1000 px image. Long loops in one chat grow, so start a new chat per part.
-- Not done yet: a 3D viewer inside the chat (needs Claude Desktop; postponed with the Desktop setup) and a resize without rebuilding.
+- Edge match (14 Dec 2026): it was measured on the same OpenSketch sketches, each scored at the camera found by the outline fit.
+  - On the 8 student sketches, the true shape's edge F1 beat both a same-size box and an ellipsoid on 7 (the stroke distance managed 6). Student 1's bottle still lost to the box (0.51 vs 0.59).
+  - On the 4 designer sketches, the built CAD beat both on 3. The built bottle tied the box (0.47), while the reference bottle scored 0.66.
+  - The built mouse scored 0.47 against the reference's 0.65; its overlay shows the drawn creases the smooth loft lacks.
+  - Construction lines in the bold strokes lower recall for every model.
+- Not done yet: a 3D viewer inside the chat itself (needs Claude Desktop).

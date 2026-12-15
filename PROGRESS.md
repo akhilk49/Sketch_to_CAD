@@ -714,3 +714,57 @@ Founder: "we'll do the claude desktop later, continue with the rest". No AI requ
   - **Limits:** outline only (the hollow bottle built solid scores the same), one-sided, orthographic, and the boxes are placed by hand.
 - **Tests:** `tests/test_mcp_server.py` now has 13 tests, adding the hollow-section area and a camera-fit ranking test with a synthetic L-block sketch. Full suite: 482 passed.
 - **Real stdio check:** the launcher was started from `C:\`. It rebuilt the saved hair-dryer script on the Professional2 sketch, `section_view` returned the section, and `compare_with_sketch` with a box returned a 0.55 % stroke distance with an overlay. The smoke-test draft was deleted.
+
+## Chat CAD tools: fixes from the first real test chat — 14 December 2026
+
+The founder set up a chat-only folder (`C:\Users\akhil\Documents\Codex\Sketch-to-CAD-chat\.mcp.json`, so only Claude Code sessions opened there load the tools) and tested the tools on the OpenSketch hair dryer. That chat's own model requests were the founder's plan usage; this work made no AI request. The founder said the hair dryer was only a functionality test, so this work improves the tools, not the part.
+- **What the test chat did** (from its saved transcript): load_sketch, language_reference, 13 build_draft calls (5 failed), 7 compare_with_sketch calls, 3 section_view calls. Builds took 3-19 s, comparisons 2-8 s and sections 1.4-2.6 s.
+- **Usage:** 69 model requests. Context went from 75k tokens (Claude Code's own start) to 165k. Totals were about 7.7 M cache-read, 0.77 M cache-write and 73k output tokens. Our tool texts were small (language_reference about 4.4k tokens, all build results about 1.8k); images and Claude's own scripts made most of the growth.
+- **Problems found and fixed:**
+  1. **Error messages without a place.** "Script numeric value exceeds finite ±10000 limits" gave no line or value, and CAD kernel errors (e.g. "BRep_API: command not done") gave no line. The interpreter now prefixes every runtime error with the script line (`Line 2: ...`), and the limit message includes the value.
+  2. **Fold message pointing at the wrong cause.** "The surface folds or intersects itself" blamed only lofts; in the test the cause was a fillet across exactly touching union faces (revisions 10-11). The message now also names coincident or tangent faces and how to fix them.
+  3. **STEP volume mismatches without numbers.** Both messages now show the two volumes and the usual cause.
+  4. **Stroke distances measured at drifting angles.** The fitted angle changed between revisions (302.5/60, 132.5/42.5, 315/37.5, then 317.5/32.5), so the numbers did not strictly compare. The camera and object box are now fitted once per sketch and locked (`camera.json`), every revision is scored at that angle, `refit_camera` refits, and `list_revisions` shows which revision the camera came from. Note: the hair-dryer test sketch's earlier numbers (0.75/0.87/0.80 %) came from before this change.
+  5. **Redundant images.** With a box, compare_with_sketch now returns only the model render at the locked angle and the outline overlay, not the sketch a second time. The build summary rounds its numbers.
+- **Tests:** a new camera-lock test and a line-number check in the failure test. Full suite: 483 passed. Real stdio check: two builds of the hair-dryer script; the second comparison reused revision 1's camera and box (both 0.55 %).
+- **Not tested:** the acceptance page from a real chat (the test chat never asked for acceptance).
+
+## Chat CAD tools: edges, size parameters, 3D acceptance view, smaller pictures — 14 December 2026
+
+Founder: "Build 1, 2, 3 and 4". No AI request was made.
+- **(4) Smaller pictures.** build_draft used to send the full 1500 × 1100 four-view sheet (about 2,160 tokens). It now sends 700 × 513 (about 475 tokens), still readable. The other chat pictures are at most 800 px, and the side-by-side sheet 1100 px. The web app still gets full size.
+- **(2) Named size parameters.**
+  - build_draft takes `parameters` (e.g. `{"width": 100, "corner": 5}`), validated: lower-case names, no reserved names, at most 40, numbers within ±10000. They are written as ONE first line of the script (`width = 100.0; corner = 5.0`), so the script digest still covers exactly what ran. Error line numbers are shifted back to the lines Claude wrote.
+  - The new `change_parameters` tool rebuilds a revision's exact code with changed values as a new revision, keeping its plan (with the change noted), envelope (unless given) and shape checks. A moved size with an unmoved envelope fails the normal bounds check; nothing is resized silently.
+- **(3) 3D view on the acceptance page.**
+  - `/api/mcp/<sketch>/<rev>/mesh` serves the draft's STL triangles. `/mcp-accept` loads the same vendored three.js as the main app on demand, so review still works without WebGL.
+  - Checked in a browser: it renders and rotates, with no console errors.
+  - Two fixes along the way: the page's status element was renamed (the app's `#status` style made it unreadable), and `/mcp-accept` is now no-cache like `/` (a cached old page with a new script left it stuck on "Loading…").
+- **(1) Edge matching for perspective sketches** (`perspective_fit.visible_edges` / `edge_match`, mesh-based so drafts and OBJ references are treated alike):
+  - Visible edges are creases over 30°, the outline (taken from the outline fit) and open boundaries. Hidden creases are removed with a depth buffer splatted from surface samples.
+  - It is scored at the locked camera with a tolerance of 1.5 % of the box diagonal: precision = model edge points within tolerance of any stroke; recall = bold strokes in the box (darker than 25 % of the way from darkest to paper) within tolerance of a model edge.
+  - The overlay shows model edges in blue and unexplained bold strokes in red.
+  - Test: a cube seen from a corner shows 3 creases leaving the corner, not 6.
+- **Validation** (each model scored at its own outline-fitted camera; edge F1, with the earlier stroke distance in brackets):
+
+| Sketch | True / built shape | Same-size box | Same-size ellipsoid |
+|---|---|---|---|
+| student6 hair dryer | 0.80 (0.66 %) | 0.29 (1.87 %) | 0.17 (2.25 %) |
+| student8 hair dryer | 0.32 (2.16 %) | 0.26 (3.57 %) | 0.20 (3.45 %) |
+| student6 mouse | 0.65 (0.57 %) | 0.20 (2.04 %) | 0.17 (2.67 %) |
+| student8 mouse | 0.31 (1.99 %) | 0.25 (2.60 %) | 0.13 (3.37 %) |
+| student4 flange | 0.40 (4.47 %) | 0.22 (5.96 %) | 0.10 (8.18 %) |
+| student5 flange | 0.61 (2.06 %) | 0.34 (2.11 %) | 0.10 (3.37 %) |
+| student1 bottle | 0.51 (0.90 %) | **0.59 (0.59 %)** | 0.24 (0.90 %) |
+| student7 bottle | 0.36 (2.18 %) | 0.23 (1.87 %) | 0.23 (2.27 %) |
+| Pro2 hair dryer, built | 0.70 (0.55 %) | 0.41 (1.70 %) | 0.28 (1.94 %) |
+| Pro2 bottle, built | 0.47 (0.63 %) | **0.47 (0.99 %)** | 0.34 (1.19 %) |
+| Pro2 mouse, built | 0.47 (0.63 %) | 0.30 (1.39 %) | 0.14 (1.73 %) |
+| Pro2 flange, built | 0.85 (0.77 %) | 0.35 (2.22 %) | 0.29 (2.86 %) |
+
+  - Reading: the edge F1 beats both wrong shapes on 7 of 8 student sketches (the stroke distance managed 6 of 8, failing on both bottles), and on 3 of 4 built models. The built bottle ties the box; the reference bottle scores 0.66.
+  - The built mouse scores 0.47 against the reference's 0.65. Its overlay shows the drawn creases the smooth loft lacks, which is the kind of difference Claude needs to see.
+  - Boxes were placed by hand. One set of sketches; not a proof of correctness.
+- **Tests:** `tests/test_mcp_server.py` has 16 tests (parameters, change_parameters, unknown or unsafe names, line numbering, visible-edge hiding, edge scores and the mesh endpoint). Full suite: 485 passed.
+- **Real stdio run:** a parametric blank built and was then changed from height 25 to 20 with change_parameters; compare_with_sketch returned the edge scores and overlay. The smoke-test drafts were deleted.
+- **Not done:** a 3D view inside the chat itself (needs Claude Desktop). The test chat folder's open session still runs the old tool code; a new session picks up these changes.

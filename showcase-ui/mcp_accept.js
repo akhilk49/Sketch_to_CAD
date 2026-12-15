@@ -5,7 +5,7 @@ const sketch = params.get('sketch') || '', revision = params.get('revision') || 
 const base = `/api/mcp/${encodeURIComponent(sketch)}/${encodeURIComponent(revision)}`;
 let draft = null, token = '';
 
-function show(text, kind) { $('status').textContent = text; $('status').className = kind; }
+function show(text, kind) { $('draft-status').textContent = text; $('draft-status').className = kind; }
 
 async function load() {
   token = (await (await fetch('/api/config')).json()).token;
@@ -24,6 +24,7 @@ async function load() {
     return show(`This draft failed (${draft.stage}): ${draft.error}. It cannot be accepted.`, 'mcp-bad');
   }
   $('views').src = `${base}/model_views.png`;
+  showModel().catch(() => { $('viewer-note').textContent = '3D view unavailable here; the pictures below show the same model.'; });
   const d = draft.dimensions_mm.map(v => v.toFixed(2)).join(' × ');
   $('size').textContent = `X × Y × Z = ${d} mm · volume ${draft.volume_mm3.toFixed(1)} mm³`;
   if (draft.has_overlay) {
@@ -50,3 +51,35 @@ $('accept').onclick = async () => {
 };
 
 load().catch(() => show('Could not load the draft. Is the local app running?', 'mcp-bad'));
+
+// Rotatable view of the actual exported STL (same three.js build as the main app). Loaded on demand so the
+// page still works for review and acceptance when WebGL or the vendored three.js is missing.
+async function showModel() {
+  const THREE = await import('three');
+  const {OrbitControls} = await import('/vendor/examples/jsm/controls/OrbitControls.js');
+  const {positions} = await (await fetch(`${base}/mesh`)).json();
+  const box = $('viewport3d');
+  const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  box.append(renderer.domElement);
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(35, 1, .01, 100000);
+  camera.up.set(0, 0, 1);
+  scene.add(new THREE.HemisphereLight(0xe2e9ff, 0x484050, 2.2));
+  const light = new THREE.DirectionalLight(0xffffff, 3); light.position.set(60, -80, 150); scene.add(light);
+  const fill = new THREE.DirectionalLight(0xa18aff, 1.3); fill.position.set(-80, 30, 60); scene.add(fill);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({color: 0xb7a5fa, roughness: .38, metalness: .12}));
+  scene.add(mesh);
+  const bounds = new THREE.Box3().setFromObject(mesh), center = bounds.getCenter(new THREE.Vector3());
+  const size = bounds.getSize(new THREE.Vector3()), distance = Math.max(size.x, size.y, size.z) * 2.2;
+  const grid = new THREE.GridHelper(Math.max(size.x, size.y) * 2.5, 20, 0x4b5064, 0x333b4e);
+  grid.rotation.x = Math.PI / 2; grid.position.set(center.x, center.y, bounds.min.z - .2); scene.add(grid);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true; controls.target.copy(center);
+  camera.position.copy(center).add(new THREE.Vector3(distance, -distance * 1.2, distance));
+  new ResizeObserver(() => { camera.aspect = box.clientWidth / box.clientHeight; camera.updateProjectionMatrix();
+                             renderer.setSize(box.clientWidth, box.clientHeight); }).observe(box);
+  renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+}

@@ -184,7 +184,7 @@ class Interpreter:
 
     def checked(self, value):
         if isinstance(value, (int, float)) and (not math.isfinite(value) or abs(value) > 10000):
-            raise ValueError("Script numeric value exceeds finite ±10000 limits.")
+            raise ValueError(f"Script numeric value {value:g} exceeds finite ±10000 limits (intermediate results count too).")
         if isinstance(value, str) and len(value) > 256:
             raise ValueError("Script string exceeds 256 characters.")
         if isinstance(value, (list, tuple, range)) and len(value) > 256:
@@ -269,8 +269,16 @@ class Interpreter:
 
     def statements(self, nodes):
         for node in nodes:
+            try:
+                self.statement(node)
+            except Exception as error:  # name the script line, so a fix needs no guessing (CAD kernel errors included)
+                if str(error).startswith("Line "):
+                    raise
+                raise ValueError(f"Line {node.lineno}: {error or type(error).__name__}") from None
+
+    def statement(self, node):
             self.tick()
-            if isinstance(node, ast.Import): continue  # Namespaces are resolved explicitly.
+            if isinstance(node, ast.Import): return  # Namespaces are resolved explicitly.
             if isinstance(node, ast.Assign): self.variables[node.targets[0].id] = self.expression(node.value)
             elif isinstance(node, ast.Expr): self.expression(node.value)
             elif isinstance(node, ast.For):

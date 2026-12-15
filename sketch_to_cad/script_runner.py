@@ -112,13 +112,15 @@ def export_script_bundle(spec, output):
             # Founder approved 1e-6 (0.0001 %) for this comparison only, 7 Dec 2026; the STEP round trip
             # below and every other check keep their tolerances.
             if not math.isclose(cad["volume_mm3"], worker_result["cad"]["volume_mm3"], rel_tol=FIRST_STEP_SAVE_REL_TOL):
-                raise ValueError("Script STEP volume differs from original worker CAD.")
+                raise ValueError(f"Script STEP volume differs from original worker CAD ({cad['volume_mm3']:.6f} vs "
+                                 f"{worker_result['cad']['volume_mm3']:.6f} mm3). Usually a fragile boolean or fillet; simplify that joint.")
             # A second STEP export/import checks interchange stability.
             second = folder / "roundtrip.step"
             cq.exporters.export(shape, str(second), exportType="STEP", unit="MM")
             roundtrip = validate_script_shape(cq.importers.importStep(str(second)).val(), spec)
             if not math.isclose(cad["volume_mm3"], roundtrip["volume_mm3"], rel_tol=1e-8, abs_tol=1e-5):
-                raise ValueError("Script STEP round-trip volume mismatch.")
+                raise ValueError(f"Script STEP round-trip volume mismatch ({cad['volume_mm3']:.6f} vs {roundtrip['volume_mm3']:.6f} mm3). "
+                                 "Usually a fragile boolean or fillet (faces that touch exactly, tiny slivers); simplify that joint.")
             mesh = validate_stl(folder / "blank.stl", spec, cad_reference=cad)
             if type(worker_result.get("collapsed_triangles_removed")) is int:
                 mesh["collapsed_triangles_removed"] = worker_result["collapsed_triangles_removed"]

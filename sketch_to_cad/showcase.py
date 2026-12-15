@@ -117,7 +117,7 @@ def create_app(storage: Path | None = None, mcp_storage: Path | None = None) -> 
                 return JSONResponse({"detail": "Request too large."}, status_code=413)
         result = await call_next(request)
         result.headers["X-Content-Type-Options"] = "nosniff"
-        if request.url.path == "/" or request.url.path.startswith("/assets/"):
+        if request.url.path in {"/", "/mcp-accept"} or request.url.path.startswith("/assets/"):
             # Revalidate the UI on every load so an updated app.js is never mixed with a newer page.
             result.headers["Cache-Control"] = "no-cache"
         result.headers["Referrer-Policy"] = "no-referrer"
@@ -353,6 +353,12 @@ def create_app(storage: Path | None = None, mcp_storage: Path | None = None) -> 
                 "accepted": (folder / "accepted.json").is_file(),
                 "has_overlay": (folder / "drawing_fidelity.png").is_file(),
                 "description": parts.public(parts.read_record(description.parent)) if description.is_file() else None}
+
+    @app.get("/api/mcp/{sketch_id}/{revision}/mesh")
+    def mcp_mesh(sketch_id: str, revision: int):
+        from .mesh import read_triangles
+        triangles = read_triangles(drafts.stl(sketch_id, revision))
+        return {"positions": [value for triangle in triangles for point in triangle for value in point]}
 
     @app.get("/api/mcp/{sketch_id}/{revision}/{name}")
     def mcp_image(sketch_id: str, revision: int, name: str):

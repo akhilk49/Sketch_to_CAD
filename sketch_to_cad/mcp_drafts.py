@@ -28,7 +28,8 @@ SKETCH_FOLDERS = ("inbox", "examples/drawings", "outputs/opensketch/data")
 SUFFIXES = {".png", ".jpg", ".jpeg"}
 MAX_SKETCH_BYTES = 10 * 1024 * 1024
 MAX_SKETCH_PX = 25_000_000
-CHAT_IMAGE_PX = 1000  # long edge of images returned to the chat (cost: about 1,300 tokens at 1000x1000)
+CHAT_IMAGE_PX = 800   # long edge of images returned to the chat (tokens = ceil(w/28) * ceil(h/28): 800x800 about 841)
+VIEWS_CHAT_PX = 700   # the four-view sheet: 700x513 about 475 tokens (full 1500x1100 was about 2,160)
 ID = re.compile(r"[a-f0-9]{32}")
 WEB_APP = "http://127.0.0.1:8765"
 DRAFT_NOTE = ("DRAFT: built by Claude in the restricted worker without per-revision human review. "
@@ -49,6 +50,22 @@ def png(image: Image.Image, max_px: int = CHAT_IMAGE_PX) -> bytes:
     buffer = io.BytesIO()
     image.save(buffer, format="PNG")
     return buffer.getvalue()
+
+
+PARAMETER_NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
+RESERVED_NAMES = {"cq", "math", "range", "abs", "min", "max", "result"}
+
+
+def parameter_line(parameters: dict) -> str:
+    """'a = 1.0; b = 2.0' plus a newline: one line, so the code's own line numbers shift by exactly one."""
+    if len(parameters) > 40:
+        raise ValueError("At most 40 parameters.")
+    for name, value in parameters.items():
+        if not PARAMETER_NAME.fullmatch(name) or name in RESERVED_NAMES:
+            raise ValueError(f"Parameter name {name!r} must be lower_case letters/digits/_ and not a reserved name.")
+        if type(value) not in {int, float} or not -10000 <= value <= 10000:
+            raise ValueError(f"Parameter {name} must be a number within ±10000.")
+    return "; ".join(f"{k} = {float(v)!r}" for k, v in parameters.items()) + "\n" if parameters else ""
 
 
 def _first_error(error: ValidationError, what: str) -> str:
@@ -195,12 +212,18 @@ class DraftStore:
                 if (folder / "perspective_fit.json").is_file():
                     fit = json.loads((folder / "perspective_fit.json").read_text(encoding="utf-8"))
                     row["perspective_stroke_distance_pct"] = fit["stroke_distance_pct"]
+                    row["perspective_edge_f1"] = fit.get("edge_f1")
+                    row["perspective_camera_from_revision"] = (fit.get("camera") or {}).get("fitted_on_revision")
                 rows.append(row)
         return rows
 
-    def build(self, sketch_id: str, envelope: dict, plan: str, code: str, shape_checks: dict | None) -> dict:
+    def build(self, sketch_id: str, envelope: dict, plan: str, code: str, shape_checks: dict | None,
+              parameters: dict | None = None) -> dict:
+        """parameters: named main sizes. They are written as the script's first line, so a size change
+        reruns the same code with new values (change_parameters) instead of a rewrite."""
         from .script_ir import ScriptModel
         from .script_runner import export_script_bundle
+        header = parameter_line(parameters or {})
         self.sketch_folder(sketch_id)
         drafts = self._drafts(sketch_id)
         drafts.mkdir(exist_ok=True)
@@ -210,14 +233,16 @@ class DraftStore:
                              "Load the sketch again to start a new series, or ask the user.")
         folder = drafts / f"rev-{revision:03d}"
         folder.mkdir()  # fails if another build took this number: never overwrite a draft
-        (folder / "model.cadscript").write_text(code, encoding="utf-8")
+        full = header + code
+        (folder / "model.cadscript").write_text(full, encoding="utf-8")
         record = {"revision": revision, "created_at": _now(), "note": DRAFT_NOTE,
-                  "script_sha256": _sha(code.encode()), "envelope": envelope, "plan": plan,
+                  "script_sha256": _sha(full.encode()), "envelope": envelope, "plan": plan,
+                  "parameters": parameters or {}, "body_code": code,
                   "shape_checks": shape_checks, "status": "failed", "stage": "static", "error": None}
         try:
             spec = ScriptModel.model_validate({"schema_version": "4", "operation": "cad_script", "units": "mm",
                                                "coordinate_system": "xy_centered_z_positive", **envelope,
-                                               "plan": plan, "code": code, "shape_checks": shape_checks})
+                                               "plan": plan, "code": full, "shape_checks": shape_checks})
             record["stage"] = "cad"
             report = export_script_bundle(spec, folder / "export")
         except ValidationError as error:
@@ -229,8 +254,26 @@ class DraftStore:
                           bounds_mm=report["step_round_trip"]["bounds_mm"],
                           volume_mm3=report["step_round_trip"]["volume_mm3"])
             record["fidelity"] = self._score(sketch_id, folder)
+        if header and record["error"]:  # line numbers of the code Claude wrote, not of the added parameter line
+            record["error"] = re.sub(r"Line (\d+):", lambda m: "Parameter line:" if m.group(1) == "1"
+                                     else f"Line {int(m.group(1)) - 1}:", record["error"])
         (folder / "draft.json").write_text(json.dumps(record, indent=1), encoding="utf-8")
         return record
+
+    def change_parameters(self, sketch_id: str, revision: int, changes: dict, envelope: dict | None) -> dict:
+        """Rebuild an earlier revision's exact code with some parameter values changed (new revision)."""
+        old = self.draft(sketch_id, revision)
+        if not old.get("parameters"):
+            raise ValueError(f"Revision {revision} has no named parameters; use build_draft.")
+        unknown = sorted(set(changes) - set(old["parameters"]))
+        if unknown or not changes:
+            raise ValueError("Unknown parameter(s): " + ", ".join(unknown) + ". Known: " + ", ".join(old["parameters"])
+                             if unknown else "No parameter changes given.")
+        values = {**old["parameters"], **changes}
+        moved = "; ".join(f"{k} {old['parameters'][k]:g} -> {v:g}" for k, v in changes.items())
+        plan = f"Revision {revision} with parameters changed: {moved}.\n{old['plan']}"[:6000]
+        return self.build(sketch_id, {**old["envelope"], **(envelope or {})}, plan, old["body_code"],
+                          old["shape_checks"], values)
 
     def _score(self, sketch_id: str, folder: Path) -> dict | None:
         """Outline score against the boxed views, when the user/Claude set them. Never blocks a build."""
@@ -251,14 +294,20 @@ class DraftStore:
                         "model_size_mm": v.get("model_size_mm")} if "error" not in v else v)
                 for name, v in scores["views"].items()}
 
-    def image(self, sketch_id: str, revision: int, name: str) -> bytes | None:
+    def image(self, sketch_id: str, revision: int, name: str, max_px: int | None = None) -> bytes | None:
+        """A draft's picture; max_px shrinks it for the chat (each image costs plan usage), full size for the web app."""
         if name not in {"model_views.png", "drawing_fidelity.png"}:
             raise ValueError("Unknown image.")
         folder = self.draft_folder(sketch_id, revision)
         path = folder / ("export/" + name if name == "model_views.png" else name)
-        return path.read_bytes() if path.is_file() else None
+        if not path.is_file():
+            return None
+        if max_px is None:
+            return path.read_bytes()
+        with Image.open(path) as image:
+            return png(image, max_px)
 
-    def _stl(self, sketch_id: str, revision: int) -> Path:
+    def stl(self, sketch_id: str, revision: int) -> Path:
         path = self.draft_folder(sketch_id, revision) / "export/blank.stl"
         if not path.is_file():
             raise ValueError(f"Draft revision {revision} did not build, so there is no model to show.")
@@ -268,43 +317,59 @@ class DraftStore:
         from .model_views import render_view
         if not (-360 <= azimuth <= 360 and -90 <= elevation <= 90):
             raise ValueError("Azimuth must be -360..360 and elevation -90..90 degrees.")
-        return png(render_view(self._stl(sketch_id, revision), azimuth, elevation))
+        return png(render_view(self.stl(sketch_id, revision), azimuth, elevation))
 
     def section(self, sketch_id: str, revision: int, axis: str, offset_mm: float) -> tuple[bytes, dict | None]:
         from .model_views import section_view
         if axis not in {"x", "y", "z"} or not -10000 <= offset_mm <= 10000:
             raise ValueError("axis must be x, y or z and offset_mm a position in mm.")
-        image, extents = section_view(self._stl(sketch_id, revision), axis, offset_mm)
+        image, extents = section_view(self.stl(sketch_id, revision), axis, offset_mm)
         return png(image), extents
 
     def compare(self, sketch_id: str, revision: int, azimuth: float, elevation: float,
-                object_box: list[float] | None = None) -> tuple[bytes, dict | None, bytes | None]:
-        """Sketch and model side by side. With object_box (a box around the drawn object, original px),
-        first fit the viewing angle to the sketch's strokes (perspective_fit) and show the model there."""
+                object_box: list[float] | None = None, refit_camera: bool = False) -> tuple[bytes, dict | None, bytes | None]:
+        """Without a box: sketch and model side by side at the given angle (visual only). With an object box
+        (given now, or remembered from an earlier call for this sketch): the model at the sketch's LOCKED camera
+        and an outline overlay. The camera is fitted to the strokes once per sketch, again only for a new box or
+        refit_camera, so every revision is scored at the same angle and stroke distances compare."""
+        from .mesh import read_triangles
         from .model_views import render_view
+        from .perspective_fit import NOTE, edge_match, fit_view
         if not (-360 <= azimuth <= 360 and -90 <= elevation <= 90):
             raise ValueError("Azimuth must be -360..360 and elevation -90..90 degrees.")
-        stl = self._stl(sketch_id, revision)
+        stl = self.stl(sketch_id, revision)
         with Image.open(self.drawing_path(sketch_id)) as image:
             sketch = image.convert("RGB")
-        fit = overlay = None
-        if object_box is not None:
-            from .mesh import read_triangles
-            from .perspective_fit import fit_view
-            fit, overlay = fit_view(sketch, object_box, read_triangles(stl))
-            folder = self.draft_folder(sketch_id, revision)
-            (folder / "perspective_fit.json").write_text(json.dumps(fit, indent=1), encoding="utf-8")
-            (folder / "perspective_fit.png").write_bytes(overlay)
-            azimuth, elevation = fit["azimuth_deg"], fit["elevation_deg"]
-        model = render_view(stl, azimuth, elevation, size=900)
-        sketch.thumbnail((900, 900))
-        sheet = Image.new("RGB", (1820, 960), "white")
-        sheet.paste(sketch, (10 + (900 - sketch.width) // 2, 50 + (900 - sketch.height) // 2))
-        sheet.paste(model, (910, 50))
-        draw = ImageDraw.Draw(sheet)
-        draw.text((10, 15), "SKETCH (source)", fill="#202735")
-        draw.text((910, 15), f"DRAFT revision {revision} - visual comparison only, not a score", fill="#202735")
-        return png(sheet, 1400), fit, (png(Image.open(io.BytesIO(overlay))) if overlay else None)
+        camera_path = self.sketch_folder(sketch_id) / "camera.json"
+        camera = json.loads(camera_path.read_text(encoding="utf-8")) if camera_path.is_file() else None
+        if object_box is None and camera:
+            object_box = camera["object_box"]
+        if object_box is None:
+            model = render_view(stl, azimuth, elevation, size=900)
+            sketch.thumbnail((900, 900))
+            sheet = Image.new("RGB", (1820, 960), "white")
+            sheet.paste(sketch, (10 + (900 - sketch.width) // 2, 50 + (900 - sketch.height) // 2))
+            sheet.paste(model, (910, 50))
+            draw = ImageDraw.Draw(sheet)
+            draw.text((10, 15), "SKETCH (source)", fill="#202735")
+            draw.text((910, 15), f"DRAFT revision {revision} - visual comparison only, not a score", fill="#202735")
+            return png(sheet, 1100), None, None
+        triangles = read_triangles(stl)
+        if camera is None or refit_camera or [float(v) for v in object_box] != camera["object_box"]:
+            free, _ = fit_view(sketch, object_box, triangles)
+            camera = {"object_box": free["object_box"], "azimuth_deg": free["azimuth_deg"],
+                      "elevation_deg": free["elevation_deg"], "fitted_on_revision": int(revision), "saved_at": _now()}
+            camera_path.write_text(json.dumps(camera, indent=1), encoding="utf-8")
+        scored, _ = fit_view(sketch, camera["object_box"], triangles,
+                                   angle=(camera["azimuth_deg"], camera["elevation_deg"]))
+        edges, overlay = edge_match(sketch, camera["object_box"], triangles, camera["azimuth_deg"], camera["elevation_deg"])
+        fit = {"revision": int(revision), "stroke_distance_pct": scored["stroke_distance_pct"],
+               **{k: v for k, v in edges.items() if k != "note"}, "camera": camera, "note": NOTE, "edge_note": edges["note"]}
+        folder = self.draft_folder(sketch_id, revision)
+        (folder / "perspective_fit.json").write_text(json.dumps(fit, indent=1), encoding="utf-8")
+        (folder / "perspective_fit.png").write_bytes(overlay)
+        model = render_view(stl, camera["azimuth_deg"], camera["elevation_deg"], size=800)
+        return png(model), fit, png(Image.open(io.BytesIO(overlay)))
 
     # ---- acceptance (web app only) -------------------------------------------------------------
     def acceptance_link(self, sketch_id: str, revision: int) -> str:

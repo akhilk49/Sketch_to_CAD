@@ -74,16 +74,18 @@ def test_failures_are_recorded_and_never_exported(store, monkeypatch):
     sid = store.load_sketch("inbox/block.png")[0]["sketch_id"]
     unsafe = store.build(sid, ENVELOPE, "p", "import os\nresult = os.system('calc')", None)
     assert unsafe["status"] == "failed" and unsafe["stage"] == "static"
+    big = store.build(sid, ENVELOPE, "p", "a = 5000\nb = a * 4\n" + BOX, None)
+    assert big["stage"] == "cad" and "Line 2: Script numeric value 20000 exceeds" in big["error"]
     wrong = store.build(sid, {**ENVELOPE, "depth_mm": 25.0}, "p", BOX, None)
     assert wrong["status"] == "failed" and wrong["stage"] == "cad" and "bounds" in wrong["error"]
-    for revision in (1, 2):
+    for revision in (1, 2, 3):
         assert not (store.draft_folder(sid, revision) / "export").exists()
         with pytest.raises(ValueError):
             store.render(sid, revision, 0, 0)
         with pytest.raises(ValueError, match="passed"):
             store.acceptance_link(sid, revision)
-    monkeypatch.setattr(mcp_drafts, "MAX_BUILDS_PER_SKETCH", 2)
-    with pytest.raises(ValueError, match="limit of 2"):
+    monkeypatch.setattr(mcp_drafts, "MAX_BUILDS_PER_SKETCH", 3)
+    with pytest.raises(ValueError, match="limit of 3"):
         store.build(sid, ENVELOPE, "p", BOX, None)
 
 
@@ -97,6 +99,7 @@ def test_only_the_web_app_accepts_the_exact_revision(store, project):
         page = client.get(f"/api/mcp/{sid}/1").json()
         assert page["script_sha256"] == record["script_sha256"] and page["accepted"] is False
         assert client.get(f"/api/mcp/{sid}/1/model_views.png").headers["content-type"] == "image/png"
+        assert len(client.get(f"/api/mcp/{sid}/1/mesh").json()["positions"]) % 9 == 0
         assert client.get(f"/api/mcp/{sid}/1/blank.step").status_code == 400
         assert client.get(f"/api/mcp/{'0' * 32}/1").status_code == 400
         body = {"script_sha256": record["script_sha256"], "accepted": True}
@@ -121,7 +124,7 @@ def test_mcp_protocol_surface(store, monkeypatch):
             tools = {tool.name: tool for tool in (await client.list_tools()).tools}
             assert set(tools) == {"language_reference", "list_inbox", "load_sketch", "set_scale_and_views",
                                   "save_description", "build_draft", "render_view", "compare_with_sketch",
-                                  "list_revisions", "request_acceptance", "section_view"}
+                                  "list_revisions", "request_acceptance", "section_view", "change_parameters"}
             assert not any("accept" == name or name.startswith("accept") for name in tools)
             assert tools["render_view"].annotations.read_only_hint
             reference = await client.call_tool("language_reference", {})
@@ -184,3 +187,57 @@ def test_camera_fit_ranks_the_drawn_shape_ahead_of_a_same_size_block(tmp_path):
     assert overlay.startswith(b"\x89PNG")
     with pytest.raises(ValueError, match="object_box"):
         fit_view(sketch, (0, 0, 5, 5), triangles(cube))
+
+
+def test_camera_is_fitted_once_per_sketch_and_reused(store):
+    """Stroke distances of different revisions compare only at the same camera and box."""
+    sid = store.load_sketch("inbox/block.png")[0]["sketch_id"]
+    for _ in range(2):
+        assert store.build(sid, ENVELOPE, "A block.", BOX, None)["status"] == "passed"
+    box = [95.0, 95.0, 305.0, 205.0]
+    image, first, overlay = store.compare(sid, 1, 0, 0, box)
+    assert image.startswith(b"\x89PNG") and overlay.startswith(b"\x89PNG")
+    assert first["camera"]["fitted_on_revision"] == 1 and first["camera"]["object_box"] == box
+    assert 0 <= first["edge_precision"] <= 1 and 0 <= first["edge_recall"] <= 1
+    _, second, _ = store.compare(sid, 2, 0, 0)                      # box remembered, camera reused
+    assert second["camera"] == first["camera"] and second["stroke_distance_pct"] == first["stroke_distance_pct"]
+    _, refit, _ = store.compare(sid, 2, 0, 0, refit_camera=True)
+    assert refit["camera"]["fitted_on_revision"] == 2
+    assert [row["perspective_camera_from_revision"] for row in store.revisions(sid)] == [1, 2]
+
+
+PARAMETRIC = "result = cq.Workplane('XY').box(width, 10, height, centered=(True, True, False))"
+
+
+def test_named_parameters_change_a_size_without_a_rewrite(store):
+    sid = store.load_sketch("inbox/block.png")[0]["sketch_id"]
+    first = store.build(sid, ENVELOPE, "A block.", PARAMETRIC, None, {"width": 40, "height": 20})
+    assert first["status"] == "passed" and first["parameters"] == {"width": 40, "height": 20}
+    wider = store.change_parameters(sid, 1, {"width": 55}, {"width_mm": 55.0})
+    assert wider["status"] == "passed" and wider["dimensions_mm"][0] == pytest.approx(55)
+    assert wider["body_code"] == PARAMETRIC and "width 40 -> 55" in wider["plan"]
+    assert (store.draft_folder(sid, 2) / "model.cadscript").read_text().startswith("width = 55.0; height = 20.0\n")
+    with pytest.raises(ValueError, match="Unknown parameter"):
+        store.change_parameters(sid, 1, {"depth": 3}, None)
+    stale = store.change_parameters(sid, 1, {"width": 60}, None)          # envelope not moved: honest bounds failure
+    assert stale["status"] == "failed" and "bounds" in stale["error"]
+    broken = store.build(sid, ENVELOPE, "p", "a = 5000\nb = a * 4\n" + PARAMETRIC, None, {"width": 40, "height": 20})
+    assert "Line 2: Script numeric value 20000" in broken["error"]       # numbered as Claude wrote it
+    for bad in ({"result": 1}, {"Width": 1}, {"w": 20000}):
+        with pytest.raises(ValueError):
+            store.build(sid, ENVELOPE, "p", PARAMETRIC, None, bad)
+
+
+def test_visible_edges_follow_creases_and_hide_the_back():
+    """A cube seen from a corner shows 9 edges (outline + 3 inner creases), never the 3 hidden ones."""
+    import numpy as np
+    import cadquery as cq
+    from sketch_to_cad.perspective_fit import visible_edges
+    vertices, faces = cq.Workplane("XY").box(10, 10, 10).val().tessellate(0.1)
+    v = np.array([[p.x, p.y, p.z] for p in vertices])
+    points = visible_edges(v[np.array(faces)], 45, 35.26, (100, 100, 400, 400))
+    offset = points - (250, 250)                           # the near and the hidden far corner both project here
+    radius = np.linalg.norm(offset, axis=1)
+    angles = np.degrees(np.arctan2(offset[:, 1], offset[:, 0]))[(radius > 20) & (radius < 90)] % 360
+    counts, _ = np.histogram(angles, bins=12, range=(0, 360))
+    assert (counts > 10).sum() == 3                        # 3 visible creases leave the corner, not 6
