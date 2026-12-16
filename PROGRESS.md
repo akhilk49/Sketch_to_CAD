@@ -894,3 +894,12 @@ Founder chose option A (chat tools as a power-user path beside the app) and "clo
   - The app runs on 127.0.0.1:8765 (`.claude/launch.json` "showcase" entry, local), with the flange chat draft (sketch 17f475bc…, revision 2, edge F1 0.845) open in the browser pane for review.
   - Checked in the browser: the results page lists all 8 test sketches and the acceptance page renders the flange in 3D, with no console errors. Nothing has been accepted by Claude.
 - **Tests:** the acceptance test now also covers the listing, a refused draft download, an accepted STEP download (byte-identical) and refused bad paths. Full suite: 490 passed.
+
+## Web app layout polish — 16 December 2026
+
+Founder: "improving the UI a bit, keep the existing functionalities". Layout and styling only; every element ID and `app.js` unchanged.
+- Status messages moved to a thin bar pinned under the header (was at the page bottom).
+- At desktop width the review panel fits the window and keeps the review tick box, Confirm and Generate pinned at its bottom; under 1100 px the old stacked layout stays.
+- Example drawings grouped as compact buttons under "Or start from an example"; the native file control is hidden inside the clickable drop zone (focus outline kept).
+- Modelling plan at normal text size; assumptions and evidence with a left rule; the AI-estimate notice as an amber callout; the "Chat results" header link styled.
+- Checked in the browser at 1440 and 900 px wide (tick box still enables Confirm; no sideways scroll). Tests: 34 UI tests and 27 chat/app tests pass. Not checked after the change: the describe-first screen, the measuring dialog and a full Generate run.
