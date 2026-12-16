@@ -334,3 +334,21 @@ def test_silent_mirror_failure_is_never_reported_as_asymmetry(monkeypatch):
     with pytest.raises(ValueError, match="could not be measured exactly") as error:
         validate_script_shape(shape, spec)
     assert "asymmetric shape" not in str(error.value) and "found no asymmetry" in str(error.value)
+
+
+def test_chat_drafts_are_scored_against_the_benchmark_reference_offline(store, project):
+    """scripts/score_chat_runs.py: a draft identical to the reference scores IoU 1; non-benchmark sketches skip."""
+    import importlib.util
+    import shutil
+    spec = importlib.util.spec_from_file_location("score_chat_runs", Path(__file__).parents[1] / "scripts/score_chat_runs.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    sid = store.load_sketch("inbox/block.png")[0]["sketch_id"]
+    assert store.build(sid, ENVELOPE, "A block.", BOX, None)["status"] == "passed"
+    (project / "examples/benchmarks").mkdir(parents=True)
+    shutil.copy(store.draft_folder(sid, 1) / "export/blank.step", project / "reference.step")
+    for name in module.MANIFESTS:
+        (project / name).write_text(json.dumps({"block": {"file": "inbox/block.png", "reference_step": "reference.step"}}))
+    rows = module.score_runs(store, root=project)
+    assert len(rows) == 1 and rows[0]["benchmark"] == "block" and rows[0]["iou_aligned"] == pytest.approx(1, abs=1e-6)
+    assert (store.root / "chat_benchmark.json").is_file()

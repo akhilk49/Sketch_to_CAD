@@ -83,6 +83,14 @@ Then check it with `/mcp` in Claude Code. The Code tab of Claude Desktop also re
 4. Correct Claude in plain words ("the handle is a thin strap, not a block"; "it is hollow, 2 mm wall"), and ask it to rebuild and compare.
 5. When you are happy, ask for the acceptance link, open it, review it and click **Accept**.
 
+## Benchmark scoring (not a chat tool)
+
+`scripts/score_chat_runs.py` compares every passed chat draft made from a benchmark sketch (a file with a `reference_step` in `examples/benchmarks/hand_manifest.json` or `rough_manifest.json`) with its reference CAD, the same way the one-shot runs were scored (volume ratio, IoU raw and centre-aligned). Results go to `outputs/mcp/chat_benchmark.json`. It is deliberately not a chat tool, because a chat that could see the reference would make the comparison unfair. Test chats must also not open `outputs/`. OpenSketch sketches have no reference at a known scale and are skipped.
+
+```powershell
+.\.venv\Scripts\python.exe scripts\score_chat_runs.py
+```
+
 ## Limits
 
 - Outline scores cover the outer outline of boxed views only. They are not proof of a correct part.

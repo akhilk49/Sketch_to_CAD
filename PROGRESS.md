@@ -903,3 +903,25 @@ Founder: "improving the UI a bit, keep the existing functionalities". Layout and
 - Example drawings grouped as compact buttons under "Or start from an example"; the native file control is hidden inside the clickable drop zone (focus outline kept).
 - Modelling plan at normal text size; assumptions and evidence with a left rule; the AI-estimate notice as an amber callout; the "Chat results" header link styled.
 - Checked in the browser at 1440 and 900 px wide (tick box still enables Confirm; no sideways scroll). Tests: 34 UI tests and 27 chat/app tests pass. Not checked after the change: the describe-first screen, the measuring dialog and a full Generate run.
+
+## Benchmark scoring for chat drafts — 16 December 2026
+
+Founder: "do both" (commit, then build reference scoring for chat runs). The Chat results work was already committed as `1d76221` / `b309bae`.
+- **New `scripts/score_chat_runs.py`** (free, local, offline): every passed chat draft whose sketch is a benchmark file (`reference_step` in hand_manifest/rough_manifest) is scored against that reference with `reference_score.compare_files`, the same scoring the one-shot baseline runs used. Results are cached per revision and script digest in `outputs/mcp/chat_benchmark.json`.
+  - It is not an MCP tool: a chat that could see the reference would make the comparison unfair.
+  - OpenSketch sketches are skipped (no reference CAD at a known scale).
+  - A test builds a draft, uses its own STEP as the reference and expects IoU 1. Full suite: 491 passed.
+- **First numbers.** These come from the 4 functionality-test chats on benchmark sketches (≤ 4 builds each, not modelling runs, no human corrections). Centre-aligned IoU vs reference; one-shot v2 and describe-first IoU from 9-10 Dec are shown for context:
+
+| Sketch | Chat revisions (IoU, volume) | Best chat | One-shot v2 | Describe-first |
+|---|---|---|---|---|
+| synthetic-01 L-bracket | rev1 0.908 (x0.99), rev3 0.799 (x1.15) | 0.908 | 0.932 | 0.754 |
+| synthetic-02 bearing block | rev1 0.770, rev3 0.777 (x1.28) | 0.777 | 0.911 | 0.716 |
+| synthetic-03 pump housing | rev2 0.684 (x1.42), rev3 0.661 | 0.684 | 0.674 | 0.667 |
+| synthetic-05 earbud | rev2 0.774, rev4 0.784 (x0.94) | 0.784 | 0.722 | failed |
+
+- **Reading:**
+  - Not yet evidence either way: these chats tested tools, not modelling quality, and each had one run.
+  - On the L-bracket, the change that improved the outline score (plates 10 → 12 mm, side IoU 0.870 → 0.885) made the part less like the reference (0.908 → 0.799). On distorted hand sketches the outline score can mislead the loop, as the 9 Dec benchmark warned.
+  - Hidden internals still dominate the losses (pump housing x1.42 volume, bearing block x1.28).
+- **Next:** proper modelling chats on the same sketches, with the fixed brief, a build budget, and no access to `outputs/` or references, then this script for the comparison.
