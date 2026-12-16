@@ -24,6 +24,7 @@ from .sketch_measure import MeasureRequest, measure_drawing
 # Decision 3 (founder, 11 Dec 2026 "build v1" on the proposed design): a cap so a runaway chat loop
 # stops; failed builds count too. Change here if the founder sets another number.
 MAX_BUILDS_PER_SKETCH = 40
+WORKER_QUEUE_SECONDS = 300  # chats queue for the one CAD worker instead of failing a build as "busy"
 SKETCH_FOLDERS = ("inbox", "examples/drawings", "outputs/opensketch/data")
 SUFFIXES = {".png", ".jpg", ".jpeg"}
 MAX_SKETCH_BYTES = 10 * 1024 * 1024
@@ -252,7 +253,7 @@ class DraftStore:
                                                "coordinate_system": "xy_centered_z_positive", **envelope,
                                                "plan": plan, "code": full, "shape_checks": shape_checks})
             record["stage"] = "cad"
-            report = export_script_bundle(spec, folder / "export")
+            report = export_script_bundle(spec, folder / "export", wait_seconds=WORKER_QUEUE_SECONDS)
         except ValidationError as error:
             record["error"] = _first_error(error, "Script or envelope rejected before running")
         except (ValueError, OSError, RuntimeError) as error:

@@ -352,3 +352,21 @@ def test_chat_drafts_are_scored_against_the_benchmark_reference_offline(store, p
     rows = module.score_runs(store, root=project)
     assert len(rows) == 1 and rows[0]["benchmark"] == "block" and rows[0]["iou_aligned"] == pytest.approx(1, abs=1e-6)
     assert (store.root / "chat_benchmark.json").is_file()
+
+
+def test_chat_builds_queue_for_the_cad_worker_instead_of_failing():
+    """Several chats at once share one CAD worker: a waiting build gets the slot when it is freed."""
+    import threading
+    import time
+    from sketch_to_cad import script_runner
+    held = script_runner._acquire_machine_slot()
+    threading.Timer(1.0, lambda: script_runner._release_machine_slot(held)).start()
+    start = time.monotonic()
+    script_runner._release_machine_slot(script_runner._acquire_machine_slot(wait_seconds=10))
+    assert 0.8 < time.monotonic() - start < 5
+    held = script_runner._acquire_machine_slot()
+    try:
+        with pytest.raises(ValueError, match="Another CAD script"):
+            script_runner._acquire_machine_slot()                       # the web app still refuses at once
+    finally:
+        script_runner._release_machine_slot(held)

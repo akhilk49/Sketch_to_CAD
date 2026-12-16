@@ -18,24 +18,30 @@ def _lock_file():
     return Path(__file__).resolve().parents[1] / "outputs" / ".cad_worker.lock"
 
 
-def _acquire_machine_slot():
+def _acquire_machine_slot(wait_seconds=0.0):
     """One CAD worker per computer: the web app and the MCP server are separate processes, so the
-    thread lock alone would let both start a worker. The OS frees the lock if a process dies."""
+    thread lock alone would let both start a worker. The OS frees the lock if a process dies.
+    wait_seconds > 0 queues (polling) instead of refusing at once."""
+    import time
     path = _lock_file()
     path.parent.mkdir(parents=True, exist_ok=True)
-    handle = open(path, "a+b")
-    try:
-        handle.seek(0)
-        if os.name == "nt":
-            import msvcrt
-            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-        else:
-            import fcntl
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        handle.close()
-        raise ValueError(BUSY) from None
-    return handle
+    deadline = time.monotonic() + wait_seconds
+    while True:
+        handle = open(path, "a+b")
+        try:
+            handle.seek(0)
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return handle
+        except OSError:
+            handle.close()
+            if time.monotonic() >= deadline:
+                raise ValueError(BUSY) from None
+            time.sleep(0.5)
 
 
 def _release_machine_slot(handle):
@@ -81,16 +87,16 @@ def run_worker(spec, folder):
 FIRST_STEP_SAVE_REL_TOL = 1e-6
 
 
-def export_script_bundle(spec, output):
+def export_script_bundle(spec, output, wait_seconds=0.0):
     import cadquery as cq
     from .mesh import validate_stl
     from .script_validation import validate_script_shape
     output = output.resolve()
     if output.exists(): raise FileExistsError(f"Output already exists: {output}")
-    if not _worker_slot.acquire(blocking=False):
+    if not (_worker_slot.acquire(timeout=wait_seconds) if wait_seconds > 0 else _worker_slot.acquire(blocking=False)):
         raise ValueError(BUSY)
     try:
-        machine_slot = _acquire_machine_slot()
+        machine_slot = _acquire_machine_slot(wait_seconds)
     except ValueError:
         _worker_slot.release()
         raise
