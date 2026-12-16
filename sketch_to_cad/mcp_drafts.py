@@ -403,6 +403,31 @@ class DraftStore:
         model = render_view(stl, camera["azimuth_deg"], camera["elevation_deg"], size=800)
         return png(model), fit, png(Image.open(io.BytesIO(overlay)))
 
+    # ---- web app listing --------------------------------------------------------------------------
+    ACCEPTED_FILES = ("blank.step", "blank.stl", "acceptance_receipt.json", "validation.json", "model.cadscript",
+                      "model_views.png", "drawing_fidelity.png", "drawing_fidelity.json")
+
+    def results(self) -> list[dict]:
+        """Every chat sketch with its draft revisions, newest sketch first (for the web app's Chat results page)."""
+        folder = self.root / "sketches"
+        if not folder.is_dir():
+            return []
+        rows = []
+        for path in folder.iterdir():
+            if ID.fullmatch(path.name) and (path / "sketch.json").is_file():
+                info = self.sketch_info(path.name)
+                rows.append({"sketch_id": path.name, "source": info["source"], "loaded_at": info["loaded_at"],
+                             "revisions": self.revisions(path.name)})
+        return sorted(rows, key=lambda row: row["loaded_at"], reverse=True)
+
+    def accepted_file(self, sketch_id: str, revision: int, name: str) -> Path:
+        """A file of an ACCEPTED result only (drafts are never offered as downloads)."""
+        self.sketch_folder(sketch_id)
+        path = self.root / "accepted" / f"{sketch_id}-rev-{int(revision):03d}" / name
+        if name not in self.ACCEPTED_FILES or not path.is_file():
+            raise ValueError("No such file in an accepted result.")
+        return path
+
     # ---- acceptance (web app only) -------------------------------------------------------------
     def acceptance_link(self, sketch_id: str, revision: int) -> str:
         if self.draft(sketch_id, revision)["status"] != "passed":

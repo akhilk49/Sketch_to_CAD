@@ -117,7 +117,7 @@ def create_app(storage: Path | None = None, mcp_storage: Path | None = None) -> 
                 return JSONResponse({"detail": "Request too large."}, status_code=413)
         result = await call_next(request)
         result.headers["X-Content-Type-Options"] = "nosniff"
-        if request.url.path in {"/", "/mcp-accept"} or request.url.path.startswith("/assets/"):
+        if request.url.path in {"/", "/mcp-accept", "/mcp-results"} or request.url.path.startswith("/assets/"):
             # Revalidate the UI on every load so an updated app.js is never mixed with a newer page.
             result.headers["Cache-Control"] = "no-cache"
         result.headers["Referrer-Policy"] = "no-referrer"
@@ -338,6 +338,21 @@ def create_app(storage: Path | None = None, mcp_storage: Path | None = None) -> 
     @app.get("/mcp-accept")
     def mcp_accept_page():
         return FileResponse(ROOT / "showcase-ui/mcp_accept.html")
+
+    @app.get("/mcp-results")
+    def mcp_results_page():
+        return FileResponse(ROOT / "showcase-ui/mcp_results.html")
+
+    @app.get("/api/mcp/results")
+    def mcp_results():
+        return drafts.results()
+
+    @app.get("/api/mcp/accepted/{sketch_id}/{revision}/{name}")
+    def mcp_accepted_file(sketch_id: str, revision: int, name: str):
+        path = drafts.accepted_file(sketch_id, revision, name)
+        if name.endswith(".png"):
+            return FileResponse(path, media_type="image/png")
+        return FileResponse(path, filename=f"chat-{sketch_id[:8]}-rev{revision}-{name}")
 
     @app.get("/api/mcp/{sketch_id}/drawing")
     def mcp_drawing(sketch_id: str):

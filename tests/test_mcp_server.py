@@ -104,6 +104,10 @@ def test_only_the_web_app_accepts_the_exact_revision(store, project):
         assert len(client.get(f"/api/mcp/{sid}/1/mesh").json()["positions"]) % 9 == 0
         assert client.get(f"/api/mcp/{sid}/1/blank.step").status_code == 400
         assert client.get(f"/api/mcp/{'0' * 32}/1").status_code == 400
+        assert client.get("/mcp-results").status_code == 200 and 'href="/mcp-results"' in client.get("/").text
+        listed = client.get("/api/mcp/results").json()
+        assert listed[0]["sketch_id"] == sid and listed[0]["revisions"][0]["accepted"] is False
+        assert client.get(f"/api/mcp/accepted/{sid}/1/blank.step").status_code == 400     # a draft is never a download
         body = {"script_sha256": record["script_sha256"], "accepted": True}
         assert client.post(f"/api/mcp/{sid}/1/accept", json=body).status_code == 403  # no page token
         token = {"X-Showcase-Token": client.get("/api/config").json()["token"]}
@@ -115,6 +119,12 @@ def test_only_the_web_app_accepts_the_exact_revision(store, project):
         assert {"blank.step", "blank.stl", "acceptance_receipt.json", "validation.json"} <= {p.name for p in target.iterdir()}
         assert client.post(f"/api/mcp/{sid}/1/accept", json=body, headers=token).status_code == 400
         assert client.get(f"/api/mcp/{sid}/1").json()["accepted"] is True
+        assert client.get("/api/mcp/results").json()[0]["revisions"][0]["accepted"] is True
+        step = client.get(f"/api/mcp/accepted/{sid}/1/blank.step")
+        assert step.status_code == 200 and step.content == (target / "blank.step").read_bytes()
+        for bad in (f"/api/mcp/accepted/{sid}/1/..%2Fsketch.json", f"/api/mcp/accepted/{sid}/1/input.json",
+                    f"/api/mcp/accepted/{'0' * 32}/1/blank.step"):
+            assert client.get(bad).status_code in (400, 404), bad
 
 
 def test_mcp_protocol_surface(store, monkeypatch):

@@ -34,6 +34,7 @@ Version 1, 11 December 2026; section views and camera fitting added 14 December 
 Files:
 - `outputs/mcp/sketches/<id>/drafts/rev-NNN/`: each draft's script, record and export.
 - The acceptance page shows the model in a rotatable 3D view, next to the four views, the plan and the script.
+- **Chat results** (link in the web app's header, `/mcp-results`): every chat sketch with its revisions, status, size and scores. Passed revisions open their acceptance page; accepted ones offer STEP, STL and receipt downloads. Drafts are never offered as downloads.
 - `outputs/mcp/accepted/<id>-rev-NNN/`: accepted results (STEP, STL, validation, views, scores and `acceptance_receipt.json`).
 
 ## Set up Claude Desktop (once)

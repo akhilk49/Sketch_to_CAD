@@ -35,7 +35,7 @@ async function load() {
     Object.entries(draft.fidelity || {}).forEach(([view, s]) =>
       row([view, s.error ? s.error : `IoU ${s.iou} · 95% edge gap ${s.p95_dev_mm} mm`]));
   }
-  if (draft.accepted) return show('Already accepted. Files are in outputs/mcp/accepted/.', 'mcp-ok');
+  if (draft.accepted) { showDownloads(); return show('Already accepted. Files are in outputs/mcp/accepted/.', 'mcp-ok'); }
   show('Review the model below, then accept or close this page.', 'mcp-warn');
   $('confirm').onchange = () => { $('accept').disabled = !$('confirm').checked; };
 }
@@ -48,6 +48,7 @@ $('accept').onclick = async () => {
   const body = await response.json();
   if (!response.ok) { $('accept').disabled = false; return show(body.detail || 'Not accepted.', 'mcp-bad'); }
   show(`Accepted. STEP, STL and the receipt are in outputs/mcp/accepted/${sketch}-rev-${String(draft.revision).padStart(3, '0')}/.`, 'mcp-ok');
+  showDownloads();
 };
 
 load().catch(() => show('Could not load the draft. Is the local app running?', 'mcp-bad'));
@@ -82,4 +83,18 @@ async function showModel() {
   new ResizeObserver(() => { camera.aspect = box.clientWidth / box.clientHeight; camera.updateProjectionMatrix();
                              renderer.setSize(box.clientWidth, box.clientHeight); }).observe(box);
   renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+}
+
+function showDownloads() {
+  const box = $('downloads'), files = [['blank.step', 'STEP'], ['blank.stl', 'STL'], ['acceptance_receipt.json', 'receipt']];
+  box.textContent = 'Download: ';
+  files.forEach(([name, label], i) => {
+    const a = document.createElement('a');
+    a.href = `/api/mcp/accepted/${encodeURIComponent(sketch)}/${encodeURIComponent(revision)}/${name}`;
+    a.textContent = label; a.style.color = 'var(--violet)';
+    box.append(...(i ? [' · ', a] : [a]));
+  });
+  box.hidden = false;
+  $('confirm').disabled = true;
+  $('accept').disabled = true;
 }

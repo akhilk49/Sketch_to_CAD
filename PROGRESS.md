@@ -881,3 +881,16 @@ Founder: "test out", then "fix all three". The test session used only the tool t
   2. The loft bounds message now names shifting section centres (bending or tilting bodies, up to about 0.2 mm) as an exception.
   3. The four-view side panel is now a true RIGHT SIDE (seen from +X, +Y right), matching the measuring step's right_side view, in both the app's and the chat's pictures.
 - **Tests:** full suite 490 passed.
+
+## Chat results integrated into the web app — 16 December 2026
+
+Founder chose option A (chat tools as a power-user path beside the app) and "close gaps".
+- **Gap 1, accepted chat results are visible in the app:**
+  - The app header has a **Chat results** link to `/mcp-results` (`showcase-ui/mcp_results.html/.js`, `GET /api/mcp/results`). It lists every chat sketch, newest first, with revision status, size, outline/stroke/edge scores and Review/View links.
+  - Accepted revisions offer STEP, STL and receipt downloads through `GET /api/mcp/accepted/<sketch>/<rev>/<name>`, which serves an allowlisted set of files from `outputs/mcp/accepted/` only (drafts give 400).
+  - The acceptance page links back to the list, and shows the downloads once accepted (Accept is then disabled). Both pages are served no-cache.
+  - Chat results are not turned into interpretation-workflow sessions: they never went through that review, and repairs happen in the chat.
+- **Gap 2, a real acceptance:** waiting on the founder.
+  - The app runs on 127.0.0.1:8765 (`.claude/launch.json` "showcase" entry, local), with the flange chat draft (sketch 17f475bc…, revision 2, edge F1 0.845) open in the browser pane for review.
+  - Checked in the browser: the results page lists all 8 test sketches and the acceptance page renders the flange in 3D, with no console errors. Nothing has been accepted by Claude.
+- **Tests:** the acceptance test now also covers the listing, a refused draft download, an accepted STEP download (byte-identical) and refused bad paths. Full suite: 490 passed.
