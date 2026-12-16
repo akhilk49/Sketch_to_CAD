@@ -38,6 +38,34 @@ def check_not_self_intersecting(shape):
                      "(coincident or tangent surfaces): move one body slightly inside the other, or reduce the fillet.")
 
 
+def _sampled_asymmetry(shape, cx, n=12):
+    """Rough guide only: inside/outside on a grid symmetric about X = cx; where the two sides disagree."""
+    import numpy as np
+    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+    from OCP.TopAbs import TopAbs_IN
+    from OCP.gp import gp_Pnt
+    box = shape.BoundingBox()
+    half = max(cx - box.xmin, box.xmax - cx)
+    xs = cx + np.linspace(-half, half, n)                         # symmetric, so mirrored points are grid points
+    ys, zs = np.linspace(box.ymin, box.ymax, n), np.linspace(box.zmin, box.zmax, n)
+    classifier = BRepClass3d_SolidClassifier(shape.wrapped)
+    inside = np.zeros((n, n, n), bool)
+    for i, x in enumerate(xs):
+        for j, y in enumerate(ys):
+            for k, z in enumerate(zs):
+                classifier.Perform(gp_Pnt(float(x), float(y), float(z)), 1e-6)
+                inside[i, j, k] = classifier.State() == TopAbs_IN
+    unmatched = inside & ~inside[::-1]
+    if not inside.any():
+        return "A sampled check could not find the inside of the solid."
+    if not unmatched.any():
+        return f"A sampled check on a {n}x{n}x{n} grid found no asymmetry (it cannot confirm small differences)."
+    i, j, k = np.nonzero(unmatched)
+    return (f"A sampled check ({n}x{n}x{n} grid, rough) finds about {100 * unmatched.sum() / inside.sum():.0f} % of "
+            f"the body without a mirror twin, within X {xs[i].min():.1f}..{xs[i].max():.1f}, "
+            f"Y {ys[j].min():.1f}..{ys[j].max():.1f}, Z {zs[k].min():.1f}..{zs[k].max():.1f} mm.")
+
+
 def validate_script_shape(shape, spec):
     if not shape.isValid() or len(shape.Solids()) != 1:
         raise ValueError("Script must produce exactly one valid solid.")
@@ -55,7 +83,10 @@ def validate_script_shape(shape, spec):
                          "For a loft, first recompute each section's own extent (centre +/- semi-axis): a smooth loft "
                          "through evenly spaced exact sections with one widest section exceeds them by only about "
                          "0.02-0.04 mm (measured; two equal widest neighbours bulge about 0.1 mm), so a larger error is "
-                         "in the sections, cuts or other bodies, not the smoothness.")
+                         "in the sections, cuts or other bodies, not the smoothness. Exception: when section CENTRES move "
+                         "from station to station (a bending or tilting body), the loft bulges past the sections where its "
+                         "centre path bends, by up to about 0.2 mm; keep centres in line near the extremes, or declare the "
+                         "envelope from the built size.")
     # Curved B-spline faces need tighter numerical integration than the kernel's
     # default when comparing successive STEP representations at 1e-8 relative.
     # This improves measurement accuracy; it does not relax export tolerances.
@@ -81,7 +112,18 @@ def validate_script_shape(shape, spec):
                                  "the body to a bounding box), which can also make the STEP file fragile. Simplify the "
                                  "construction rather than forcing the envelope.")
             difference = remainder.Volume(tol=1e-10)
-            if not math.isfinite(difference) or abs(difference)/volume > 1e-5:
+            if not math.isfinite(difference):
+                raise ValueError("Reviewed X symmetry could not be measured: the mirror comparison returned no volume.")
+            if abs(difference) / volume > 1e-5:
+                common = shape.intersect(shape.mirror("YZ", cq.Vector(cx, 0, 0))).Volume(tol=1e-10)
+                # A body always overlaps its mirror about its own centre, and the two parts must add up. If not, the
+                # kernel's boolean failed silently (seen on smooth lofts: "100 % unmatched", overlap 0): never report
+                # that as asymmetry, and never pass it either.
+                if common < 0.01 * volume or abs(volume - difference - common) > 1e-3 * volume:
+                    raise ValueError("Reviewed X symmetry could not be measured exactly: the CAD kernel's mirror "
+                                     f"comparison failed silently on this geometry (overlap {common:.1f} of {volume:.1f} mm3). "
+                                     + _sampled_asymmetry(shape, cx) + " Drop symmetry_x, or check symmetry by eye in the "
+                                     "TOP and FRONT views.")
                 where = remainder.BoundingBox()  # the material that has no mirror twin: tells what to fix
                 raise ValueError("Reviewed X symmetry check failed: the body has an asymmetric shape despite matching overall "
                                  f"bounds. Mirror plane X = {cx:g}; {difference:.1f} mm3 ({100 * difference / volume:.2f} % "

@@ -304,3 +304,23 @@ def test_failed_symmetry_says_how_much_and_where(store):
     assert "Mirror plane X = 2" in record["error"] and "mm3" in record["error"] and "within X" in record["error"]
     from sketch_to_cad.mcp_server import ShapeChecks
     assert "X = center_x_mm" in ShapeChecks.model_json_schema()["properties"]["symmetry_x"]["description"]
+
+
+def test_silent_mirror_failure_is_never_reported_as_asymmetry(monkeypatch):
+    """Smooth lofts made the kernel's mirror cut return the whole body (overlap 0): the check said
+    "100 % asymmetric". Simulated here on a symmetric block: it must say "could not be measured"."""
+    import cadquery as cq
+    from sketch_to_cad.script_ir import ScriptModel
+    from sketch_to_cad.script_language import Interpreter
+    from sketch_to_cad.script_validation import validate_script_shape
+    shape = Interpreter().run(BOX)
+    spec = ScriptModel.model_validate({"schema_version": "4", "operation": "cad_script", "units": "mm",
+                                       "coordinate_system": "xy_centered_z_positive", **ENVELOPE, "plan": "p",
+                                       "code": BOX, "shape_checks": {"symmetry_x": True}})
+    validate_script_shape(shape, spec)                                  # the real comparison passes
+    empty = cq.Workplane("XY").box(1, 1, 1).val().cut(cq.Workplane("XY").box(2, 2, 2).val())
+    monkeypatch.setattr(cq.Shape, "cut", lambda self, *others, **kw: self)
+    monkeypatch.setattr(cq.Shape, "intersect", lambda self, *others, **kw: empty)
+    with pytest.raises(ValueError, match="could not be measured exactly") as error:
+        validate_script_shape(shape, spec)
+    assert "asymmetric shape" not in str(error.value) and "found no asymmetry" in str(error.value)

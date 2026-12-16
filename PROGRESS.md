@@ -867,3 +867,17 @@ Founder: "test out", then "do both". The test session used only the tool texts o
   1. A failed X-symmetry check now names the mirror plane (the centre of the overall X size), the unmatched volume (mm³ and %) and its bounding box, with advice. Example: a 4 mm boss gave 787.5 mm³, 9.71 %.
   2. The `symmetry_x` field and section checks are documented in the tool schema: a mirror about X = center_x_mm, and section = the slice at Y with its X extent and own Z extent.
 - **Tests:** a new test in `tests/test_mcp_server.py` (20 there).
+
+## Seventh test chat (earbud); symmetry check fixed for smooth parts — 16 December 2026
+
+Founder: "test out", then "fix all three". The test session used only the tool texts on `examples/drawings/hand/synthetic_05.jpg` (founder's plan usage; no API request).
+- **Result** (`outputs/mcp/sketches/d90f451094954f5f9710bf19c70657b0/`):
+  - Scale from the written 39 with three boxed views; the views disagree slightly (hand distortion) and the chat named the views it trusted. The description saved first time.
+  - rev1 failed bounds by 0.06-0.15 mm. rev2 passed (front IoU 0.912, side 0.884, top 0.916; no scoring failure).
+  - rev3 was the deliberate symmetry test. rev4 (change_parameters: stem moved and widened) passed with front 0.921. Nothing was accepted.
+- **Bug found (affects the web app too):** on the smooth earbud, OpenCascade's mirror cut silently returned the whole body. On rev4's STEP, cut = 3074.9 = the body's volume and the intersection = 0, so the check reported "100 % of the body has no mirror twin", which would also fail a symmetric smooth part.
+- **Fixes:**
+  1. `script_validation`: when the difference exceeds the tolerance, the overlap is also computed. If the overlap is under 1 % of the body, or difference + overlap does not add up to the body (0.1 %), the check says "could not be measured exactly", with a rough sampled estimate (12³ grid symmetric about the plane, one reused classifier). It never reports asymmetry or passes in that case, and the exact 1e-5 tolerance is unchanged. A non-finite difference now also fails as "could not be measured". On the chat's rev4: "overlap 0.0 of 3074.9 mm3 … about 33 % … within X -10.0..8.2 …" in 5.2 s. A test simulates the silent failure on a symmetric block.
+  2. The loft bounds message now names shifting section centres (bending or tilting bodies, up to about 0.2 mm) as an exception.
+  3. The four-view side panel is now a true RIGHT SIDE (seen from +X, +Y right), matching the measuring step's right_side view, in both the app's and the chat's pictures.
+- **Tests:** full suite 490 passed.

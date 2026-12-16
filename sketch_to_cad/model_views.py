@@ -51,13 +51,13 @@ def render_stl_views(path, output, label='CURRENT GENERATED CAD — compare with
     draw.text((35,20),label,fill='#202735',font=font)
     draw.text((35,58),'Actual exported CAD mesh · X width / Y length / Z height · all dimensions in mm',fill='#4c5668',font=small)
     transforms=[np.array([[1,0,0],[0,1,0],[0,0,1]]),
-                np.array([[0,-1,0],[0,0,1],[-1,0,0]]),
+                np.array([[0,1,0],[0,0,1],[1,0,0]]),
                 np.array([[1,0,0],[0,0,1],[0,1,0]])]
     right=np.array([1,-1,0])/np.sqrt(2)
     up=np.array([-.4,-.4,1]);up/=np.linalg.norm(up)
     depth=np.cross(up,right)
     transforms.append(np.array([right,up,depth]))
-    names=['TOP (seen from +Z, +Y up)','LEFT SIDE (seen from -X, +Y left)','FRONT (seen from -Y, +X right)','ISOMETRIC (seen from +X +Y, above)']
+    names=['TOP (seen from +Z, +Y up)','RIGHT SIDE (seen from +X, +Y right)','FRONT (seen from -Y, +X right)','ISOMETRIC (seen from +X +Y, above)']
     for i,(transform,name) in enumerate(zip(transforms,names)):
         left,top=30+750*(i%2),100+490*(i//2)
         draw.rounded_rectangle((left,top,left+710,top+465),radius=10,fill='white',outline='#cbd1dd',width=2)
