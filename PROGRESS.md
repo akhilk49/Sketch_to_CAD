@@ -925,3 +925,37 @@ Founder: "do both" (commit, then build reference scoring for chat runs). The Cha
   - On the L-bracket, the change that improved the outline score (plates 10 → 12 mm, side IoU 0.870 → 0.885) made the part less like the reference (0.908 → 0.799). On distorted hand sketches the outline score can mislead the loop, as the 9 Dec benchmark warned.
   - Hidden internals still dominate the losses (pump housing x1.42 volume, bearing block x1.28).
 - **Next:** proper modelling chats on the same sketches, with the fixed brief, a build budget, and no access to `outputs/` or references, then this script for the comparison.
+
+## Chat modelling benchmark: 10 synthetic sketches — 16 December 2026
+
+Founder approved ("yes"). One modelling chat per synthetic hand-style sketch, run in `Sketch-to-CAD-chat` sessions on the founder's plan (no API request). Each chat got the same brief: model as faithfully as possible, decide open points itself (no user), at most 8 builds, tools only, no files, references or notes. Chat builds now queue for the shared CAD worker (`9389612`), so three chats ran at once. Scored offline with `scripts/score_chat_runs.py` (centre-aligned volume IoU vs the reference, the same method as the one-shot runs); the chats never saw the scores.
+
+| Sketch | Builds | Chat's chosen rev: IoU (volume) | Best chat rev | One-shot v2 (9-10 Dec) | Describe-first (10 Dec) |
+|---|---|---|---|---|---|
+| 01 L-bracket | 1 | **0.937** (x1.01) | 0.937 | 0.932 | 0.754 |
+| 02 bearing block | 3 | 0.836 (x1.02) | 0.836 | **0.911** | 0.716 |
+| 03 pump housing | 1 | 0.636 (x1.53) | 0.636 | **0.674** | 0.667 |
+| 04 spray bottle | 3 | **0.855** (x1.00) | 0.855 | 0.790 | 0.800 |
+| 05 earbud * | 8 | **0.778** (x1.03) | 0.786 | 0.722 | failed |
+| 06 gearbox housing | 1 | **0.274** (x1.62) | 0.274 | 0.227 | 0.217 |
+| 07 L-bracket (messy) | 3 | 0.680 (x1.08) | 0.721 | failed | 0.715 |
+| 08 pump housing (perspective) | 2 | **0.808** (x1.11) | 0.808 | 0.721 | failed |
+| 09 spray bottle (perspective) | 3 | 0.536 (x1.05) | 0.536 | **0.557** | failed |
+| 10 earbud (perspective) | 5 | 0.596 (x1.33) | 0.596 | **0.683** | 0.580 |
+
+\* The 05 chat read an earlier test chat's notes on the same sketch (view boxes and outline scores, no reference data), against the brief. Its result is not fully independent. Later briefs forbade notes explicitly.
+
+- **Totals:** the chats built all 10 (one-shot v2: 9 of 10; describe-first: 7 of 10). Mean IoU of the chosen revisions is 0.694. One-shot v2's mean is 0.691 over its 9 builds, or 0.622 counting its failure as 0; describe-first's is 0.636 over 7.
+- **Head to head with one-shot v2 on the 9 sketches both built:** the chat is better on 5 (01, 04, 05, 06, 08) and worse on 4 (02, 03, 09, 10).
+- **Builds:** median 3 (range 1-8). Four chats stopped after 1-2 builds, rather than iterate, once the outlines matched.
+- **Reading:**
+  - With no human in the loop, the chat path is about as accurate as the one-shot paid runs, but more reliable: no failed sketch. The iteration mainly fixed build failures and clear mismatches.
+  - The losses come from things the tools do not measure.
+    - 09: the chat read "89" as the Y length and built 60 × 89 instead of 89 × 65.
+    - 06: it chose hollow but still has 1.62x the volume.
+    - 03: 1.53x volume (internals).
+    - 10: 1.33x volume (head shape).
+  - Twice the chat's own choice, guided by outline scores, was not its best revision against the reference (07: r3 0.680 vs r2 0.721; 05: r8 vs r6). The outline score can steer away from the real part on distorted hand sketches, as seen before.
+  - The tools do help on perspective sketches (08: 0.808 vs one-shot 0.721), but the earbud and bottle remain weak.
+- **Caveats:** one run per sketch, so run-to-run spread is unknown. These are synthetic sketches. No human corrections were given, and the describe-first gains measured on 10 Dec came from exactly such corrections. Plan usage was not measured.
+- **Next candidates:** a run where the founder answers the chat's questions, which is the product's real use; checks for hidden internals (wall/volume); a stronger hint not to trust outline scores over written sizes.
