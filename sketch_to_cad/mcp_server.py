@@ -16,6 +16,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .mcp_drafts import CHAT_IMAGE_PX, DRAFT_NOTE, MAX_BUILDS_PER_SKETCH, SKETCH_FOLDERS, VIEWS_CHAT_PX, DraftStore
 
+# Measured on the 10-sketch chat benchmark (16 Dec 2026): twice a chat kept the revision with the slightly
+# better outline score, though an earlier one was closer to the real part (hand sketches are distorted).
+CHOOSING = ("Choosing the best revision, in this order: (1) written dimensions are met; (2) every drawn feature "
+            "is present, in the right place and the right way round; (3) the views agree; only then (4) outline, "
+            "stroke and edge scores. Do not prefer a revision only because a score is a little better: hand sketches "
+            "are distorted, so chasing their outline can move the part away from the intended design.")
+
 INSTRUCTIONS = f"""Sketch-to-CAD local CAD tools. Workflow: list_inbox -> load_sketch -> (optional)
 set_scale_and_views and save_description -> language_reference (once per chat) -> build_draft ->
 look at the returned views/scores -> render_view, section_view (hollow parts, bores) or compare_with_sketch (object_box fits the camera for perspective sketches) -> fix and build again ->
@@ -27,7 +34,8 @@ restricted CAD language from language_reference (no arbitrary Python). {DRAFT_NO
 a draft; never say a draft is accepted, confirmed or final. Ask the user about anything that
 changes what the part is (hollow or solid, wall thickness, hidden bores) instead of guessing, and
 label estimated sizes as estimates. Outline scores compare outer outlines only and are not proof of
-a correct part. At most {MAX_BUILDS_PER_SKETCH} builds per loaded sketch."""
+a correct part. At most {MAX_BUILDS_PER_SKETCH} builds per loaded sketch.
+{CHOOSING}"""
 
 mcp = MCPServer("sketch-to-cad", instructions=INSTRUCTIONS)
 store = DraftStore()
@@ -352,7 +360,7 @@ def get_revision(sketch_id: str, revision: int) -> dict:
 def list_revisions(sketch_id: str) -> list:
     """All draft revisions of a loaded sketch: status, error, size, volume, scores, accepted or not."""
     try:
-        return store.revisions(sketch_id) or ["No drafts yet."]
+        return [CHOOSING] + (store.revisions(sketch_id) or ["No drafts yet."])
     except ValueError as error:
         _fail(error)
 

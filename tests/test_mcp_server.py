@@ -370,3 +370,12 @@ def test_chat_builds_queue_for_the_cad_worker_instead_of_failing():
             script_runner._acquire_machine_slot()                       # the web app still refuses at once
     finally:
         script_runner._release_machine_slot(held)
+
+
+def test_revision_choice_rule_is_given_with_instructions_and_revision_list(store, monkeypatch):
+    from sketch_to_cad import mcp_server
+    monkeypatch.setattr(mcp_server, "store", store)
+    sid = store.load_sketch("inbox/block.png")[0]["sketch_id"]
+    rows = mcp_server.list_revisions(sid)
+    assert rows[0] == mcp_server.CHOOSING and "written dimensions" in rows[0] and rows[1] == "No drafts yet."
+    assert mcp_server.CHOOSING in mcp_server.INSTRUCTIONS
