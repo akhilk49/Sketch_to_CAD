@@ -959,3 +959,24 @@ Founder approved ("yes"). One modelling chat per synthetic hand-style sketch, ru
   - The tools do help on perspective sketches (08: 0.808 vs one-shot 0.721), but the earbud and bottle remain weak.
 - **Caveats:** one run per sketch, so run-to-run spread is unknown. These are synthetic sketches. No human corrections were given, and the describe-first gains measured on 10 Dec came from exactly such corrections. Plan usage was not measured.
 - **Next candidates:** a run where the founder answers the chat's questions, which is the product's real use; checks for hidden internals (wall/volume); a stronger hint not to trust outline scores over written sizes.
+
+## Chats with answered questions on the 4 weakest sketches — 18 December 2026
+
+Founder: "answer those questions for me". The coordinating session had seen the reference sizes while scoring, so it could not answer without leaking them. A separate stand-in designer chat, which had never seen a reference, answered from the sketches alone (via load_sketch only), and its answers were relayed verbatim to the four question-asking chats (`3bcc7ac` added the revision-choice rule they used). Founder's plan usage; no API request. Two chats hit a temporary network error and were resumed.
+
+| Sketch | With answers (chosen rev) | Best rev | Chat without answers (16 Dec) | One-shot v2 |
+|---|---|---|---|---|
+| 03 pump housing | **0.772** (x1.23) | 0.772 | 0.636 | 0.674 |
+| 06 gearbox housing | **0.415** (x1.54) | 0.420 | 0.274 | 0.227 |
+| 09 spray bottle | 0.144 (x0.26) | 0.590 (rev 2, no head) | 0.536 | 0.557 |
+| 10 earbud | 0.585 (x1.29) | 0.585 | 0.596 | 0.683 |
+
+- **Answers helped where they matched the intended part:**
+  - 03: closed-floor chamber, cylinder body, correct heights. The chosen revision is exactly 120 × 120 × 85.
+  - 06: the stand-in's bore sizes and the 130 depth gave 0.274 → 0.415.
+- **Answers hurt where the stand-in guessed the intent wrong:**
+  - 09: the stand-in said "real bottles are hollow, 2 mm wall", but this benchmark's reference bottle is a solid outer body. The thin shell overlaps a solid only in its wall (volume 0.26x), so IoU fell to 0.144. The X size also grew to 107 because the head sticks out.
+  - 06: the stand-in closed the bottom with the flange, while the reference is open underneath, so 1.5x the volume remains.
+  - So these runs measure how good the answers are, not the tools. The 10 Dec gearbox run (0.217 → 1.000) used answers that matched the design; here a reasonable but wrong "hollow" made things worse.
+- **10:** the chat could not turn the speaker face toward the viewer. Revisions 2-7 failed when the angled cut and the two dents were combined; the cause is still unknown, so this is a tool/kernel issue worth investigating. It kept revision 1.
+- **Not proven yet:** what a real designer's answers achieve (the founder has not answered personally); one run each.
