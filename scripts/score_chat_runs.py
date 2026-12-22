@@ -1,6 +1,7 @@
 """Benchmark scoring of chat drafts (free, local, no AI request): compare every passed draft built in a chat
 from a BENCHMARK sketch with that sketch's reference CAD, the same way the one-shot baseline runs were
-scored (reference_score.compare_files: volume ratio and IoU, raw and centre-aligned).
+scored (reference_score.compare_files: volume ratio and IoU, raw and centre-aligned), plus outer_iou: the
+outside shape only, with cavities no main view can see into counted as filled (hollow vs solid ignored).
 
 Deliberately NOT an MCP tool: the chat must never see the reference, or the comparison with the one-shot
 runs (which saw only the sketch) would be unfair. Benchmark sketches are those listed with a reference_step
@@ -52,16 +53,21 @@ def score_runs(store=None, root=ROOT, out=None):
             if rev["status"] != "passed":
                 continue
             cache_key = f"{sketch['sketch_id']}/{rev['revision']}/{rev['script_sha256']}"
-            if cache_key not in cache:
+            if cache_key not in cache or "outer_iou" not in cache[cache_key]:
                 step = store.draft_folder(sketch["sketch_id"], rev["revision"]) / "export/blank.step"
                 result = compare_files(step, reference)
                 cache[cache_key] = {"benchmark": key, "sketch_id": sketch["sketch_id"], "revision": rev["revision"],
                                     "accepted": rev["accepted"], "volume_ratio": result["volume_ratio"],
                                     "iou_raw": iou(result, "raw"), "iou_aligned": iou(result, "aligned"),
+                                    "outer_iou": result["outer_shape_iou"],
                                     "size_mm": result["candidate_size_mm"], "reference_size_mm": result["reference_size_mm"]}
             rows.append(cache[cache_key] | {"accepted": rev["accepted"]})
     out.write_text(json.dumps(cache, indent=1), encoding="utf-8")
     return rows
+
+
+def fmt(value):
+    return "  n/a" if value is None else f"{value:.3f}"
 
 
 if __name__ == "__main__":
@@ -71,8 +77,8 @@ if __name__ == "__main__":
     best = {}
     for row in rows:
         print(f"{row['benchmark']:14s} rev {row['revision']:2d}  IoU aligned {row['iou_aligned']:.3f}  raw "
-              f"{row['iou_raw']:.3f}  volume x{row['volume_ratio']:.2f}" + ("  ACCEPTED" if row["accepted"] else ""))
+              f"{row['iou_raw']:.3f}  outer {fmt(row.get('outer_iou'))}  volume x{row['volume_ratio']:.2f}" + ("  ACCEPTED" if row["accepted"] else ""))
         if row["benchmark"] not in best or row["iou_aligned"] > best[row["benchmark"]]["iou_aligned"]:
             best[row["benchmark"]] = row
     for key, row in sorted(best.items()):
-        print(f"BEST {key}: rev {row['revision']}, IoU aligned {row['iou_aligned']:.3f}, volume x{row['volume_ratio']:.2f}")
+        print(f"BEST {key}: rev {row['revision']}, IoU aligned {row['iou_aligned']:.3f}, outer {fmt(row.get('outer_iou'))}, volume x{row['volume_ratio']:.2f}")

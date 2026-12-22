@@ -318,3 +318,37 @@ def test_rough_sketch_sizes_are_estimated_and_labelled_not_blocked():
     assert 'starts with "ESTIMATE:"' in prompt and "do NOT leave the others null" in prompt
     assert "Never call an estimate measured" in prompt
     assert "NO real size at all" in prompt and "one blocking question" in prompt     # no scale: still ask
+
+
+REVOLVED_HEAD = """a0 = {a0}
+e = cq.Edge.makeEllipse(10, 9, pnt=cq.Vector(0, 0, 0), dir=cq.Vector(0, 0, 1), xdir=cq.Vector(1, 0, 0), angle1=a0, angle2=180 - a0)
+ex = 10 * math.cos(math.radians(a0))
+ey = 9 * math.sin(math.radians(a0))
+{closing}
+head = cq.Workplane("XY").add(w).toPending().revolve(360, (-10, 0, 0), (10, 0, 0)).translate((0, 0, 9))
+cutter = cq.Workplane("XY").box(10, 30, 30, centered=False).translate((7.5, -15, -6)).rotate((0, 0, 0), (0, 0, 1), 225)
+result = head.cut(cutter)
+"""
+TO_AXIS = "w = cq.Wire.assembleEdges([e, cq.Edge.makeLine(cq.Vector(-10, 0, 0), cq.Vector(10, 0, 0))])"
+SHORT_OF_AXIS = ("w = cq.Wire.assembleEdges([e, cq.Edge.makeLine(cq.Vector(-ex, ey, 0), cq.Vector(-ex, 0, 0)), "
+                 "cq.Edge.makeLine(cq.Vector(-ex, 0, 0), cq.Vector(ex, 0, 0)), cq.Edge.makeLine(cq.Vector(ex, 0, 0), cq.Vector(ex, ey, 0))])")
+
+
+def test_step_readback_loss_on_cut_revolved_pole_surface_is_named_with_the_fix(tmp_path):
+    """A flat face cut into a revolved half-ellipse (curve touching the axis) is one valid solid in the
+    worker, but the STEP writer stores its curved face as one pole point plus the cut loop, and it reads
+    back as the small cut-off cap (earbud chat, 18 Dec 2026). The runner names that cause and the fix;
+    the same head with the curve stopped 0.5 degrees short of the axis exports and passes every check."""
+    from sketch_to_cad.script_ir import ScriptModel
+    from sketch_to_cad.script_runner import export_script_bundle
+
+    def spec(code):
+        return ScriptModel.model_validate({
+            "schema_version": "4", "operation": "cad_script", "units": "mm", "coordinate_system": "xy_centered_z_positive",
+            "width_mm": 20, "height_mm": 18, "depth_mm": 18, "plan": "Test revolved head.", "code": code})
+
+    with pytest.raises(ValueError, match="saved STEP file reads back as 1 solid") as failure:
+        export_script_bundle(spec(REVOLVED_HEAD.format(a0=0, closing=TO_AXIS)), tmp_path / "poles")
+    assert "angle1=0.5, angle2=179.5" in str(failure.value)
+    report = export_script_bundle(spec(REVOLVED_HEAD.format(a0=0.5, closing=SHORT_OF_AXIS)), tmp_path / "no-poles")
+    assert report["cad"]["solid_count"] == 1 and report["stl"]["closed_consistently_oriented"]

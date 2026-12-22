@@ -85,7 +85,7 @@ Then check it with `/mcp` in Claude Code. The Code tab of Claude Desktop also re
 
 ## Benchmark scoring (not a chat tool)
 
-`scripts/score_chat_runs.py` compares every passed chat draft made from a benchmark sketch (a file with a `reference_step` in `examples/benchmarks/hand_manifest.json` or `rough_manifest.json`) with its reference CAD, the same way the one-shot runs were scored (volume ratio, IoU raw and centre-aligned). Results go to `outputs/mcp/chat_benchmark.json`. It is deliberately not a chat tool, because a chat that could see the reference would make the comparison unfair. Test chats must also not open `outputs/`. OpenSketch sketches have no reference at a known scale and are skipped.
+`scripts/score_chat_runs.py` compares every passed chat draft made from a benchmark sketch (a file with a `reference_step` in `examples/benchmarks/hand_manifest.json` or `rough_manifest.json`) with its reference CAD, the same way the one-shot runs were scored (volume ratio, IoU raw and centre-aligned), plus an outer-shape IoU: each solid replaced by its three-view hull (voxels inside its top, front and side silhouettes), so cavities no main view sees into count as filled and a hollow-vs-solid difference does not hide a correct outside. Through-holes along X, Y or Z stay visible; about ±1-2 % on test shapes. A separate number, never a replacement for the volume IoU. Results go to `outputs/mcp/chat_benchmark.json`. It is deliberately not a chat tool, because a chat that could see the reference would make the comparison unfair. Test chats must also not open `outputs/`. OpenSketch sketches have no reference at a known scale and are skipped.
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\score_chat_runs.py

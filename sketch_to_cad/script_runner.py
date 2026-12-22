@@ -87,6 +87,28 @@ def run_worker(spec, folder):
 FIRST_STEP_SAVE_REL_TOL = 1e-6
 
 
+STEP_READBACK = ("The model built as one valid solid ({built:.3f} mm3) in the CAD worker, but the saved STEP file "
+                 "reads back as {count} solid(s) ({volumes} mm3), so it cannot be exported. The STEP format loses a "
+                 "face boundary here; the geometry itself is not the problem. Known cause: a cut or opening in a "
+                 "revolved surface whose curve touches the revolve axis (pole points), e.g. a revolved half-ellipse "
+                 "or spline head with a flat face cut. Fix: stop the revolved curve just short of the axis (for "
+                 "cq.Edge.makeEllipse use angle1=0.5, angle2=179.5) and close the profile with short straight lines "
+                 "from the curve ends (a*cos(0.5 deg), b*sin(0.5 deg) for semi-axes a, b; compute with math.cos and "
+                 "math.radians) down to the axis and along it; the tiny end discs change sizes by well under 0.01 mm. "
+                 "sphere()/makeSphere are not affected.")
+
+
+def _check_step_readback(shape, built_volume):
+    """Name a STEP export that reads back as different geometry, instead of a misleading solid-count or
+    bounds error further on. Diagnosis only: a gross difference (over 0.1 %) is reported here; the strict
+    volume, bounds and round-trip checks that follow are unchanged."""
+    solids = shape.Solids()
+    volumes = [s.Volume() for s in solids]
+    if len(solids) != 1 or not math.isclose(sum(volumes), built_volume, rel_tol=1e-3):
+        raise ValueError(STEP_READBACK.format(built=built_volume, count=len(solids),
+                                              volumes=", ".join(f"{v:.3f}" for v in volumes) or "none"))
+
+
 def export_script_bundle(spec, output, wait_seconds=0.0):
     import cadquery as cq
     from .mesh import validate_stl
@@ -112,6 +134,7 @@ def export_script_bundle(spec, output, wait_seconds=0.0):
             # Parse actual worker artifacts in trusted validation code. Never
             # trust a model-written report, or treat validity as drawing fidelity.
             shape = cq.importers.importStep(str(folder / "blank.step")).val()
+            _check_step_readback(shape, worker_result["cad"]["volume_mm3"])
             cad = validate_script_shape(shape, spec)
             # First save (worker's in-memory CAD -> STEP): writing fused smooth lofts to STEP shifts the
             # volume by ~1.1e-8 relative (measured on Challenge 10 REV B, also on its hand-built reference).

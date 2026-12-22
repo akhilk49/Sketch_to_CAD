@@ -7,6 +7,12 @@ Two comparisons:
 Metrics: bounding sizes, volume ratio, extra (candidate − reference) and missing
 (reference − candidate) volumes, and IoU = common / union volume.
 
+outer_shape_iou (aligned only) compares the OUTER SHAPE as the three main views show it: each solid is
+replaced by its three-view hull (the voxels inside its top, front and side silhouettes at once), so
+cavities no main view can see into (a bottle's inside, blind bores) count as filled and a hollow-vs-solid
+disagreement no longer hides a correct outside. Through-holes along X, Y or Z stay visible. Voxel grid of
+OUTER_GRID cells on the longest side (about ±1 cell). A separate number, never a replacement for IoU.
+
 OpenCascade booleans can fail silently between some spline-surfaced solids and return the
 input unchanged (seen on a lofted bottle: IoU 0.000 for a correctly sized part). Each metric
 therefore cross-checks the two cuts against a direct intersection and against the bounding-box
@@ -52,7 +58,50 @@ def compare(candidate, reference):
         "alignment_shift_mm": [shift.x, shift.y, shift.z],
         "aligned": metrics(candidate.translate(shift)),
     }
+    try:
+        result["outer_shape_iou"] = outer_shape_iou(candidate.translate(shift), reference)
+    except Exception as error:  # a scoring aid; never block the volume comparison
+        result["outer_shape_iou"], result["outer_shape_error"] = None, str(error)
     return result
+
+
+OUTER_GRID = 128
+
+
+def _silhouette_masks(shape, lo, step, dims):
+    """Filled top (XY), front (XZ) and side (YZ) silhouettes of a solid on the voxel grid."""
+    import numpy as np
+    from PIL import Image, ImageDraw
+    box = shape.BoundingBox()
+    verts, triangles = shape.tessellate(max(1e-3, 2e-4 * box.DiagonalLength))
+    pts = np.array([[v.x, v.y, v.z] for v in verts])
+    cells = (pts - lo) / step
+    masks = []
+    for a, b in ((0, 1), (0, 2), (1, 2)):
+        image = Image.new("1", (dims[a], dims[b]), 0)
+        draw = ImageDraw.Draw(image)
+        for tri in triangles:
+            draw.polygon([(cells[i][a] - 0.5, cells[i][b] - 0.5) for i in tri], fill=1)
+        masks.append(np.array(image, dtype=bool).T)  # index [a, b]
+    return masks
+
+
+def _three_view_hull(shape, lo, step, dims):
+    xy, xz, yz = _silhouette_masks(shape, lo, step, dims)
+    return xy[:, :, None] & xz[:, None, :] & yz[None, :, :]
+
+
+def outer_shape_iou(candidate, reference, grid=OUTER_GRID):
+    """IoU of the two three-view hulls on one voxel grid over both solids (positions as given)."""
+    import numpy as np
+    a, b = candidate.BoundingBox(), reference.BoundingBox()
+    lo = np.array([min(a.xmin, b.xmin), min(a.ymin, b.ymin), min(a.zmin, b.zmin)])
+    hi = np.array([max(a.xmax, b.xmax), max(a.ymax, b.ymax), max(a.zmax, b.zmax)])
+    step = float((hi - lo).max()) / grid
+    dims = [max(1, int(np.ceil(v / step))) for v in hi - lo]
+    ha, hb = _three_view_hull(candidate, lo, step, dims), _three_view_hull(reference, lo, step, dims)
+    union = np.count_nonzero(ha | hb)
+    return float(np.count_nonzero(ha & hb) / union) if union else 0.0
 
 
 SAMPLES = 4000

@@ -379,3 +379,18 @@ def test_revision_choice_rule_is_given_with_instructions_and_revision_list(store
     rows = mcp_server.list_revisions(sid)
     assert rows[0] == mcp_server.CHOOSING and "written dimensions" in rows[0] and rows[1] == "No drafts yet."
     assert mcp_server.CHOOSING in mcp_server.INSTRUCTIONS
+
+
+def test_outer_shape_score_ignores_hollow_versus_solid_but_not_outside_size():
+    """outer_shape_iou fills cavities no main view sees into: a 2 mm open-top shell of the right outside
+    scores 1.0 against the solid (its volume IoU is low), a 20 % shorter solid scores about 0.8, and a
+    through-hole along Z stays visible in the top view."""
+    import cadquery as cq
+    from sketch_to_cad.reference_score import compare
+    solid = cq.Workplane().box(60, 40, 100).val()
+    shell = compare(cq.Workplane().box(60, 40, 100).faces(">Z").shell(-2).val(), solid)
+    assert shell["outer_shape_iou"] > 0.99 and shell["aligned"].get("sampled_iou", shell["aligned"]["iou"]) < 0.3
+    assert abs(compare(cq.Workplane().box(60, 40, 80).val(), solid)["outer_shape_iou"] - 0.8) < 0.02
+    plate = cq.Workplane().box(60, 60, 20).val()
+    holed = compare(cq.Workplane().box(60, 60, 20).faces(">Z").workplane().hole(30).val(), plate)
+    assert abs(holed["outer_shape_iou"] - (1 - 3.14159 * 15 ** 2 / 3600)) < 0.02
