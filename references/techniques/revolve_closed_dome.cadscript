@@ -1,0 +1,24 @@
+# Closed domed body revolved from an ellipse arc, then cut by a flat angled plane
+# envelope: {"width_x_mm": 48, "length_y_mm": 48, "height_z_mm": 36}
+a = 24        # equator radius
+c = 18        # half height
+stop = 89.5   # stop the arc 0.5 degrees short of the axis at both ends
+xe = a * math.cos(math.radians(stop))
+ze = c * math.sin(math.radians(stop))
+# With stop = 90 this same cut body builds but loses a face when saved to STEP,
+# so each pole is closed with a tiny flat (radius xe, about 0.2 mm) instead.
+arc = cq.Workplane("XZ").newObject([cq.Wire.assembleEdges([
+    cq.Edge.makeEllipse(a, c, pnt=cq.Vector(0, 0, c), dir=cq.Vector(0, -1, 0),
+                        xdir=cq.Vector(1, 0, 0), angle1=-stop, angle2=stop),
+    cq.Edge.makeLine(cq.Vector(xe, 0, c + ze), cq.Vector(0, 0, c + ze)),
+    cq.Edge.makeLine(cq.Vector(0, 0, c + ze), cq.Vector(0, 0, c - ze)),
+    cq.Edge.makeLine(cq.Vector(0, 0, c - ze), cq.Vector(xe, 0, c - ze))])])
+# Axis points are in the local XZ plane: (0, 1) is global +Z.
+body = arc.toPending().revolve(360, (0, 0, 0), (0, 1, 0))
+# Flat face: normal tilted from +Z toward +X, at distance d from the body centre.
+# d is larger than a*sin(tilt) and c*cos(tilt), so the X and Z extremes survive.
+tilt = 37
+d = 16
+cutter = cq.Workplane("XY").box(100, 100, 40, centered=(True, True, False)).translate((0, 0, d))
+cutter = cutter.rotate((0, 0, 0), (0, 1, 0), tilt).translate((0, 0, c))
+result = body.cut(cutter)

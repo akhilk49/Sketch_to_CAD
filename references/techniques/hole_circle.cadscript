@@ -1,0 +1,18 @@
+# Round flange with a ring of alternating through holes and blind holes made in a loop
+# envelope: {"width_x_mm": 76, "length_y_mm": 76, "height_z_mm": 15}
+t = 15        # flange thickness
+ring_r = 28   # hole centres sit on this RADIUS; halve a drawn bolt-circle diameter
+through_r = 3.5
+blind_r = 2.5
+blind_depth = 9
+count = 5     # holes of each kind
+flange = cq.Workplane("XY").circle(38).extrude(t)
+for i in range(count):
+    a = math.radians(360 * i / count)
+    b = a + math.radians(180 / count)    # blind holes halfway between
+    # Through cutters pass both faces by 1 mm.
+    thru = cq.Workplane("XY", origin=(ring_r * math.cos(a), ring_r * math.sin(a), -1)).circle(through_r).extrude(t + 2)
+    # Blind cutters start at the hole floor and leave through the top face.
+    blind = cq.Workplane("XY", origin=(ring_r * math.cos(b), ring_r * math.sin(b), t - blind_depth)).circle(blind_r).extrude(blind_depth + 1)
+    flange = flange.cut(thru).cut(blind)
+result = flange

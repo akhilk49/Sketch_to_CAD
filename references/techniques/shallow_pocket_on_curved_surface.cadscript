@@ -1,0 +1,15 @@
+# Shallow oval recess with a flat floor, cut to a set depth in a curved top surface
+# envelope: {"width_x_mm": 64, "length_y_mm": 42, "height_z_mm": 21}
+top = 21      # crown height
+side = 13     # height at the two sides
+depth = 3     # recess depth below the crown
+ax = 15       # oval semi-axis across the curve
+ay = 10       # oval semi-axis along the straight direction
+body = (cq.Workplane("XZ").moveTo(-32, 0).lineTo(32, 0).lineTo(32, side)
+        .threePointArc((0, top), (-32, side)).close().extrude(21, both=True))
+# The surface drops about 1.7 mm between the crown and x = 15. depth must be larger than
+# that drop, or the recess runs out at its ends instead of having a complete rim.
+# Sketch the oval on the floor plane and extrude up until it is 2 mm OUTSIDE the surface.
+# A cutter that ends on, or tangent to, the curved surface can leave an unclosed mesh.
+cutter = cq.Workplane("XY", origin=(0, 0, top - depth)).ellipse(ax, ay).extrude(depth + 2)
+result = body.cut(cutter)

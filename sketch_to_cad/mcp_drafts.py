@@ -80,6 +80,7 @@ class DraftStore:
     def __init__(self, root: Path | None = None, project: Path | None = None):
         self.project = (project or ROOT).resolve()
         self.root = (root or self.project / "outputs/mcp").resolve()
+        self.library = False  # the server's --library experiment; recorded per sketch for a fair comparison
 
     # ---- sketches -------------------------------------------------------------------------------
     def _allowed(self):
@@ -143,7 +144,8 @@ class DraftStore:
         drawing = "drawing" + source.suffix.lower()
         (folder / drawing).write_bytes(content)
         info = {"sketch_id": sketch_id, "source": source.relative_to(self.project).as_posix(), "drawing": drawing,
-                "sha256": _sha(content), "width_px": size[0], "height_px": size[1], "loaded_at": _now()}
+                "sha256": _sha(content), "width_px": size[0], "height_px": size[1], "loaded_at": _now(),
+                "reference_library": self.library}
         (folder / "sketch.json").write_text(json.dumps(info, indent=1), encoding="utf-8")
         return info, preview
 
@@ -418,6 +420,7 @@ class DraftStore:
             if ID.fullmatch(path.name) and (path / "sketch.json").is_file():
                 info = self.sketch_info(path.name)
                 rows.append({"sketch_id": path.name, "source": info["source"], "loaded_at": info["loaded_at"],
+                             "reference_library": info.get("reference_library", False),
                              "revisions": self.revisions(path.name)})
         return sorted(rows, key=lambda row: row["loaded_at"], reverse=True)
 

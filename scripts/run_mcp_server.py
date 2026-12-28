@@ -6,4 +6,4 @@ import sys
 sys.path[0] = str(Path(__file__).resolve().parents[1])  # project root instead of scripts/ (no name clashes)
 from sketch_to_cad.mcp_server import main  # noqa: E402
 
-main()
+main(library="--library" in sys.argv[1:])

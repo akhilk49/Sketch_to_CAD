@@ -1,0 +1,14 @@
+# Tilted cylinder joined to a rounded block with real overlap, giving one solid
+# envelope: {"width_x_mm": 57.143, "length_y_mm": 34, "height_z_mm": 38.53, "center_x_mm": 6.571}
+tilt = 55     # from +Z toward +X
+r = 7
+length = 38   # from the start point inside the block to the free end
+start = 11    # start height: mid-block, so the whole end disc is buried
+block = cq.Workplane("XY").box(44, 34, 22, centered=(True, True, False)).edges().fillet(6)
+# Build the cylinder upright at the origin, tilt it, then move it into the block.
+# Start well inside: an end that only touches the block may not fuse into one solid.
+rod = cq.Workplane("XY").circle(r).extrude(length)
+rod = rod.rotate((0, 0, 0), (0, 1, 0), tilt).translate((0, 0, start))
+# A tilted end reaches further than its centre: r*cos(tilt) more in X, r*sin(tilt) more in Z.
+# x_max = length*sin(tilt) + r*cos(tilt), z_max = start + length*cos(tilt) + r*sin(tilt)
+result = block.union(rod)

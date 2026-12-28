@@ -133,7 +133,8 @@ def _sampled_iou(candidate, reference, samples=SAMPLES, seed=1):
     return both / either if either else 0.0
 
 
-def compare_files(candidate_step, reference_step):
+def compare_files(candidate_step, reference_step, turn_z=0):
+    """turn_z: turn the candidate by this many degrees about the vertical axis first."""
     import cadquery as cq
     load = lambda p: cq.importers.importStep(str(p)).val()
-    return compare(load(candidate_step), load(reference_step))
+    return compare(load(candidate_step).rotate(cq.Vector(0, 0, 0), cq.Vector(0, 0, 1), turn_z), load(reference_step))

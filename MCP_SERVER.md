@@ -85,10 +85,20 @@ Then check it with `/mcp` in Claude Code. The Code tab of Claude Desktop also re
 
 ## Benchmark scoring (not a chat tool)
 
-`scripts/score_chat_runs.py` compares every passed chat draft made from a benchmark sketch (a file with a `reference_step` in `examples/benchmarks/hand_manifest.json` or `rough_manifest.json`) with its reference CAD, the same way the one-shot runs were scored (volume ratio, IoU raw and centre-aligned), plus an outer-shape IoU: each solid replaced by its three-view hull (voxels inside its top, front and side silhouettes), so cavities no main view sees into count as filled and a hollow-vs-solid difference does not hide a correct outside. Through-holes along X, Y or Z stay visible; about ±1-2 % on test shapes. A separate number, never a replacement for the volume IoU. Results go to `outputs/mcp/chat_benchmark.json`. It is deliberately not a chat tool, because a chat that could see the reference would make the comparison unfair. Test chats must also not open `outputs/`. OpenSketch sketches have no reference at a known scale and are skipped.
+`scripts/score_chat_runs.py` compares every passed chat draft made from a benchmark sketch (a file with a `reference_step` in `examples/benchmarks/hand_manifest.json` or `rough_manifest.json`) with its reference CAD, the same way the one-shot runs were scored (volume ratio, IoU raw and centre-aligned), plus an outer-shape IoU: each solid replaced by its three-view hull (voxels inside its top, front and side silhouettes), so cavities no main view sees into count as filled and a hollow-vs-solid difference does not hide a correct outside. Through-holes along X, Y or Z stay visible; about ±1-2 % on test shapes. A separate number, never a replacement for the volume IoU. Perspective sketches do not say which horizontal side is X, so their parts are also scored turned 90, 180 and 270 degrees about Z and the best is kept (`best_turn_iou`). Results go to `outputs/mcp/chat_benchmark.json`. It is deliberately not a chat tool, because a chat that could see the reference would make the comparison unfair. Test chats must also not open `outputs/`. OpenSketch sketches have no reference at a known scale and are skipped.
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\score_chat_runs.py
+```
+
+## Reference library (experiment, off by default)
+
+`references/` holds a small self-written library: `cards/` (usual size ranges with sources and questions to ask, per kind of part) and `techniques/` (tested scripts on generic shapes). Starting the server with `scripts/run_mcp_server.py --library` adds one read-only tool, `reference_library`, and a line in `language_reference` that points to it. Each loaded sketch records whether the library was on, so benchmark chats with and without it can be compared.
+
+Build every technique script in the normal worker:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\check_reference_library.py
 ```
 
 ## Limits

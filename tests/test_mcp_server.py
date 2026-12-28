@@ -352,6 +352,9 @@ def test_chat_drafts_are_scored_against_the_benchmark_reference_offline(store, p
     rows = module.score_runs(store, root=project)
     assert len(rows) == 1 and rows[0]["benchmark"] == "block" and rows[0]["iou_aligned"] == pytest.approx(1, abs=1e-6)
     assert (store.root / "chat_benchmark.json").is_file()
+    assert rows[0]["best_turn_iou"] == pytest.approx(1, abs=1e-6) and rows[0]["reference_library"] is False
+    turned = module.compare_files(project / "reference.step", project / "reference.step", turn_z=90)
+    assert turned["aligned"]["iou"] < 0.9 and turned["candidate_size_mm"][:2] == pytest.approx([10, 40])
 
 
 def test_chat_builds_queue_for_the_cad_worker_instead_of_failing():

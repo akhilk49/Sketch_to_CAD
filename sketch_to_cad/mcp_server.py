@@ -15,6 +15,7 @@ from mcp.types import ToolAnnotations
 from pydantic import BaseModel, ConfigDict, Field
 
 from .mcp_drafts import CHAT_IMAGE_PX, DRAFT_NOTE, MAX_BUILDS_PER_SKETCH, SKETCH_FOLDERS, VIEWS_CHAT_PX, DraftStore
+from .reference_library import lookup
 
 # Measured on the 10-sketch chat benchmark (16 Dec 2026): twice a chat kept the revision with the slightly
 # better outline score, though an earlier one was closer to the real part (hand sketches are distorted).
@@ -39,6 +40,8 @@ a correct part. At most {MAX_BUILDS_PER_SKETCH} builds per loaded sketch.
 
 mcp = MCPServer("sketch-to-cad", instructions=INSTRUCTIONS)
 store = DraftStore()
+LIBRARY_HINT = ("\n\nREFERENCE LIBRARY\nBefore the first build, call reference_library for its list, then read the card "
+                "for this kind of part and the techniques your plan needs.")
 READ = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 
@@ -150,7 +153,8 @@ def language_reference(smooth_shapes: bool = False) -> str:
     any curved or organic body); leave it False for prismatic and turned parts."""
     return ("CAD rules for this chat. Your proposal is the build_draft arguments: width_x_mm, length_y_mm, "
             "height_z_mm, center_x_mm, center_y_mm, plan, code, parameters (named main sizes used in code) and "
-            "optional shape_checks. Questions and estimates go to the user in the chat.\n\n" + chat_language_reference(smooth_shapes))
+            "optional shape_checks. Questions and estimates go to the user in the chat.\n\n" + chat_language_reference(smooth_shapes)
+            + (LIBRARY_HINT if store.library else ""))
 
 
 @mcp.tool(annotations=READ, structured_output=False)
@@ -376,7 +380,22 @@ def request_acceptance(sketch_id: str, revision: int) -> str:
             "Only the user's click there makes this revision a result.")
 
 
-def main():
+def reference_library(name: str | None = None) -> str:
+    """Small library of typical parts and modelling techniques. Without a name: the list of entries.
+    With a name: a card (usual size ranges with sources, what to ask the user) or a tested example script
+    on a generic shape. Study the sketch and write down your own reading first; then read the card for that
+    kind of part and the techniques your plan needs. Typical values never override the sketch or the user."""
+    try:
+        return lookup(name)
+    except ValueError as error:
+        _fail(error)
+
+
+def main(library: bool = False):
+    """library=True adds the experimental reference_library tool (scripts/run_mcp_server.py --library)."""
+    if library:
+        store.library = True
+        mcp.tool(annotations=READ, structured_output=False)(reference_library)
     mcp.run()
 
 
