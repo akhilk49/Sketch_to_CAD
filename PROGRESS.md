@@ -996,3 +996,78 @@ Founder: "answer those questions for me". The coordinating session had seen the 
   - 10 earbud: 0.414 / 0.439 as built (alone 0.596, stand-in 0.585, one-shot 0.683); turned 90 degrees 0.639 / 0.660. The chat used the STEP read-back fix successfully (rev 1 failed with the new message, rev 2 passed).
 - Reading: with the founder's answers, three of four outer shapes are as good as or better than any earlier run once the horizontal axis choice is set aside. Remaining losses: hidden insides (pump 1.42x, gearbox 1.31x) and the choice of which horizontal axis carries a size on perspective sketches (the benchmark scorer does not try rotations). One run each.
 - Earbud chat reported the bounds check sometimes measured the head with and sometimes without a deep face cut (revs 3-4); not yet investigated.
+
+## Small reference library for a with/without test — 22 December 2026
+- Founder asked for a small library first, and the big one only if accuracy improves. Built from the report's stages 1-2 (research/REFERENCE_LIBRARY_FEASIBILITY.md): `references/cards/` (8 kinds of parts: cited size ranges, usual features, questions to ask) and `references/techniques/` (12 scripts on generic shapes, all built in the normal worker). No downloads, no dataset content.
+- Written by two fresh agents that were told not to open outputs, examples, research, tests or PROGRESS.md, because this session has seen the reference parts. Weak spots they reported: hair dryer sizes (one dryer read directly), mice from one maker, many figures seen only as search excerpts (marked in each card).
+- Served by the read-only `reference_library` tool only with `scripts/run_mcp_server.py --library`; chat folder `..\Sketch-to-CAD-chat-library` has it on, `..\Sketch-to-CAD-chat-plain` (new and equally empty) has it off. Every loaded sketch records which. Source links are left out of tool replies.
+- Scorer: `best_turn_iou` also scores perspective sketches turned 90/180/270 degrees about Z (22 Dec axis finding).
+- Comparison plan, fixed before any run: sketches 03, 05, 06, 09, 10; 2 runs each with and without = 20 chats, same prompt, same model, no designer answers, at most 6 builds, chosen revision scored by best_turn_iou. Earlier chats are not used as the "without" side (older tools and model). Call it an improvement only if the mean rises by at least 0.05 and at least 4 of 5 sketches improve; also report outer-shape IoU and failed builds. It does not test whether the cards' questions help, because nobody answers in these runs.
+- Tests: 498 of 498 passed (14 first failed only because parallel test parts competed for the single CAD worker; they passed when rerun alone).
+
+## Library with/without test: result, failed — 22 December 2026
+- 20 chats as planned above (claude-opus-5-6, same prompt; transcripts show every library chat read the card and 1-4 techniques, no other chat had the tool, and no chat used files, web or notes). Scored on each chat's own chosen revision; mean of 2 runs, best_turn_iou / outer-shape IoU:
+
+| Sketch | With library | Without | Change in IoU |
+|---|---|---|---|
+| 03 pump | 0.728 / 0.868 | 0.726 / 0.884 | +0.002 |
+| 05 earbud | 0.855 / 0.872 | 0.861 / 0.872 | -0.006 |
+| 06 gearbox | 0.276 / 0.875 | 0.635 / 0.910 | -0.359 |
+| 09 bottle, perspective | 0.732 / 0.736 | 0.815 / 0.824 | -0.082 |
+| 10 earbud, perspective | 0.511 / 0.525 | 0.543 / 0.557 | -0.032 |
+| Mean | 0.621 / 0.775 | 0.716 / 0.809 | -0.095 |
+
+- Pass mark (mean +0.05 and 4 of 5 better) missed: 1 of 5 better, by 0.002. Without the gearbox the mean change is still -0.029 (within run-to-run noise). Builds that failed: 12 of 29 with, 13 of 33 without.
+- Gearbox: both library chats built it solid (volume 2.6-2.7x), both others hollow and open below (1.04-1.14x). Likely, not proven: the card presents hollow and solid as equally possible and says to ask, but nobody answers in these runs. The two "without" runs also differ a lot (0.849 and 0.422).
+- Limits: 2 runs per side, 5 sketches, no designer answers, so the cards' questions were not tested.
+- Decision proposed to the founder: do not build the big library; leave the small one off. The "without" chats are the new baseline for the current model and tools; do not compare them directly with 16 Dec scores (model, tools and quarter-turn scoring all changed).
+
+## 50-drawing test of the web app with the Claude API — 24 December 2026
+- Founder asked for at least 50 self-made drawings through the real app and API, with questions answered, to find the shortfalls on complex models. Full report: experiments/workflow50/REPORT.md. App code unchanged; API cost about $23.66; separate storage in outputs/workflow50.
+- First build: 38 of 50 delivered, 17 exact (IoU 0.995 or more), mean IoU 0.886. After repairs: 40 delivered, 26 exact, mean 0.940 (upper bound: feedback was written against the true CAD, and 8 parts got raw JSON edits).
+- Main shortfalls: review-step answers never change the script (checked on 6 parts); the section check refuses correct off-centre slices; repairs are refused when they correct a wrong size, centre or section check (13 of 37); duplicate review IDs in repairs (3); at most 8 sizes per component without telling Claude; no questions about underside, inside or shape-defining estimates; opposite front/back rule for 3D sketches; smooth shapes fail on the 0.05 mm limit and the STEP save.
+- Fixes: see the next section. Proposed order is in the report; review answers, repair rules and smooth-shape tolerance need founder decisions.
+
+## Fixes after the 50-drawing test — 24 December 2026
+- Founder: "Start the fixes" (the items that need no rule change).
+- `script_validation.py`: section check compares the slice's own width and height, not its position. a09, b04, b08 and b10, refused before, now export unchanged (`experiments/workflow50/replay.py`); a wrong width is still refused.
+- `script_prompt.py`: duplicate review IDs are renamed and echoed standard notes dropped; overall size must include everything that sticks out; 3D sketches use the drafting frame, with an explicit no-mirror rule.
+- `part_description.py`: up to 40 sizes per component (was 8) and up to 10 questions (was 6), both stated in the prompt; a checklist asks about underside, back, inside, shape-defining estimates, positions, hole depths and quarter points of smooth shapes.
+- `showcase.py`, `app.js`: a reopened session shows its last model, marked when it is older than the latest revision. Checked in the browser on a test session.
+- Tests: 501 of 501 passed (3 new). No API request was made: the effect of the prompt changes on real drawings is NOT measured yet.
+- Open, founder decisions: send review answers back to Claude (paid), let repairs change values Claude proposed, size limit for smooth shapes. Also open: STEP save of smooth and revolved shapes.
+- Free test of the fixes: all 108 saved proposals from the 50-drawing test, echoed back as a repair would, are accepted. New test: a repair that echoes the reviewed assumptions is applied, confirmed and built (39 of 39 repair tests pass; suite now 502 tests). A reopened session with an older model says so (b10, browser). Not run: real Claude requests with the new prompts.
+
+## Paid check of the fixes on 10 weak drawings — 24 December 2026
+- Founder: "Run the paid test" ($7 limit). Table and limits in `experiments/workflow50/REPORT.md`, second round.
+- First builds: 10 of 10 built, mean overlap 0.972 (before: 8 of 10, mean 0.657). Important facts not asked about: 1 (before: 16). One repair each for 6 parts: 2 exact, 1 better, 3 refused; 2 of the 3 refused were exact but blocked by a locked section check based on older values.
+- Recorded cost $4.63, plus eight dropped requests with unknown billing (at most about $1.60).
+- Not measured: whether good drawings stay good with the new prompts, and run-to-run variation.
+
+## Repairs may change Claude's own values; answers can be sent to Claude — 24 December 2026
+- Founder: "Build both".
+- `review_workflow.py`: `locked_fields`, `check_repair`, `repair_changes`; `ai_repair.py` tells Claude what is locked and to apply every answer; `app.js`/`index.html`: "Values the repair changed" with one tick box each, and "Send answers to Claude" with its own consent. Rules in `AI_REPAIR_LOOP.md`.
+- Saving answers without editing geometry no longer marks a session as human-corrected.
+- Checked in the browser with a simulated Claude: answer, send, two changes listed, confirm blocked until both ticked, model built at the new size.
+- No API request was made. Whether real repairs now get through (c09, c10) is not measured yet.
+
+## Paid check of the new repair rule — 24 December 2026
+- Founder: "Run the paid check" (c06, c09, c10; one request each, at most $1). One request was sent, for c09: $0.14. c06 and c10 had already used their 3 repair requests, two of them on dropped network requests, so nothing was sent for them.
+- c09: refused with "The AI returned unchanged CAD code". The code was already right and only Claude's old section check was wrong, but an older rule refused every reply with unchanged code. The app does not keep refused replies, so the exact change Claude proposed is unknown.
+- Fix (`append_provider_revision`): unchanged code is accepted when the repair changes a check, size or centre; that change still needs the user's acceptance. A reply that changes nothing is still refused. New test added.
+- Free replay on copies of the sessions, with a simulated reply that corrects only the section check: c09 and c10 both build and match the true part exactly (1.000).
+- Not proven: a real Claude repair getting through under the new rule. c06 (open mesh) was not retried.
+- 28 December 2026, founder: "Send it" (one more c09 repair). It ended in a network error after 37 s with only one request in flight, so sending several at once is not the only cause. No reply; billing unknown. It used c09's third and last repair request, so the new rule is still unproven with a real reply.
+- Key-less dummy uploads (free) just afterwards: 3 of the first 4 failed (connection reset, name lookup failed), then 22 of 22 to Anthropic succeeded over the next minute. The internet connection on this computer was unstable at that moment; whether that explains the 24 December drops is not proven.
+- 227 tests in the files that touch the repair change pass. `experiments/workflow50/serve.py` now keeps raw repair replies (test server only).
+- Open, founder decision: dropped network requests count toward the 3-repair limit; c06, c09 and c10 are all blocked by it.
+
+## Dropped connections no longer use up repairs — 28 December 2026
+- Founder: "Change it and send". `claude_provider.py` marks a dropped connection as `connection_dropped`; `ai_repair.py` leaves it out of the 3 repairs and stops a session after 3 drops. Timeouts, replies and other errors still count. Two new tests; repair and Claude provider tests pass (72). The rest of the suite was not rerun for this change.
+- The earlier drops in the c06, c09 and c10 test sessions were relabelled by hand to match (database copies: `review.before_relabel.sqlite`).
+- One repair each was then sent for c09 and c10. Anthropic rejected both with HTTP 401 "invalid x-api-key"; no reply and no recorded cost. A free model-list call with the same key also returns 401, so the saved key no longer works. It worked on 24 December and `.env` has not changed since 1 December.
+- The 401s counted as repairs: c09 is at 3 of 3, c10 at 2 of 3. The new repair rule is still unproven with a real reply.
+- Founder: "Key saved, go ahead". The key saved on 28 December at 11:44 is also rejected (free check, HTTP 401), so no paid request was sent.
+- A rejected key no longer uses up a repair, and the app makes a free check of key and connection before each repair (`check_key`). The two 401 rows in the c09 and c10 test sessions were relabelled: c09 is at 2 of 3, c10 at 1 of 3.
+- Founder saved a working key; "check it and send the repairs". Key checked free, then one real repair each: c09 $0.14, c10 $0.14, both HTTP 200. Claude kept the code and changed only its outdated section check, listed under "CHANGED BY THE REPAIR". After test-user acceptance both build and match the true part exactly (1.000). The new repair rule is now shown to work with real replies on these two parts.
+- Still open: c06 (STL not closed), "Send answers to Claude" with a real reply, smooth shapes.

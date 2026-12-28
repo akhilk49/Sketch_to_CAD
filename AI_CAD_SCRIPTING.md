@@ -147,3 +147,9 @@ Its export was first refused by the worker-vs-STEP volume check (1.09e-8 relativ
 hand-built reference shows the same 1.27e-8). Founder approved 1e-6 for that first STEP save only.
 Re-exported with no new request: all checks pass; size error 0, volume ratio 1.00006, IoU 0.99994.
 
+## Checks and prompt after the 50-drawing test (24 December 2026)
+
+- A `shape_checks` section compares the slice's own X width and Z height (0.1 mm). It no longer requires the slice to be centred on the part; `symmetry_x` still pins the position when the part is symmetric.
+- Repeated review IDs in a reply are renamed, and echoed copies of the app's three standard notes are dropped, so a paid reply is not lost for that.
+- The overall size includes everything that sticks out.
+- 3D sketches use the drafting frame (left visible side = front, -Y; right visible side = +X). Only unlabelled flat views with an obvious forward end put it at +Y. Mirroring is named as always wrong.

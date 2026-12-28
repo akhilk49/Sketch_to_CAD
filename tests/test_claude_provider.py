@@ -48,7 +48,7 @@ def fake_factory(calls, response=None, error=None):
             if error is not None:
                 raise error
             return response or message()
-        return SimpleNamespace(messages=SimpleNamespace(create=create))
+        return SimpleNamespace(messages=SimpleNamespace(create=create), models=SimpleNamespace(list=lambda **_: []))
     return factory
 
 
@@ -114,7 +114,7 @@ class FakeStatusError(Exception):
 
 
 @pytest.mark.parametrize("code, status", [(529, "provider_unavailable"), (429, "provider_unavailable"),
-                                          (503, "provider_unavailable"), (400, "failed"), (401, "failed")])
+                                          (503, "provider_unavailable"), (400, "failed"), (401, "key_rejected")])
 def test_api_errors_are_redacted_and_busy_codes_flagged(key, code, status):
     calls = []
     provider = ClaudeScriptProvider(allow_api=True, client_factory=fake_factory(
@@ -173,7 +173,7 @@ def test_claude_sessions_are_repaired_by_claude_with_the_same_contract(claude_se
     assert result["review"]["interpretation"]["provider"] == "claude-script-repair:claude-opus-5-5"
     assert result["review"]["interpretation"]["summary"].startswith("AI REPAIR PROPOSAL: ")
     assert not result["review"]["generation_allowed"] and result["repair_status"]["attempts_used"] == 1
-    request = calls[0]["request"]
+    request = calls[-1]["request"]
     assert request["output_config"]["effort"] == "medium"
     assert "REPAIR TASK" in request["messages"][0]["content"][-1]["text"]
 

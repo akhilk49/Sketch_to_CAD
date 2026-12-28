@@ -47,14 +47,23 @@ exactly as drawn: a feature on the right of the FRONT view is at +X, a feature a
 of the TOP view is at +Y, the face drawn in the FRONT view is the -Y side. Never mirror or
 rotate a view to make it fit; never swap X and Y. In plan, name which drawn feature you
 used to fix +X and +Y.
-ORIENTATION, case 2 - an UNLABELLED concept image or product sketch with an obvious
-forward end (e.g. a mouse: the end with the scroll wheel and buttons): that FRONT end MUST
+ORIENTATION, case 2 - a 3D (isometric or perspective) SKETCH without a stated view
+direction: use the same drafting frame. +Z is up on the paper, the upright side facing the
+viewer on the left is the FRONT (-Y) and the one on the right is the RIGHT SIDE (+X). If only one
+upright side is seen, it is the FRONT. State in plan which drawn feature is on each side.
+ORIENTATION, case 3 - UNLABELLED flat views of a product with an obvious forward end (e.g. a
+mouse seen from above: the end with the scroll wheel and buttons): that FRONT end MUST
 be at +Y and the rear at -Y; state in plan which drawn feature identifies the front.
-In both cases place features, station tables and shape_checks in that frame, and never
+In every case X, Y, Z are right-handed: seen from above with +Y up, +X is to the right. Moving
+only the front to the other end makes a MIRROR IMAGE, which is always wrong. Place features, station tables and shape_checks in that frame, and never
 build a model reversed or rotated relative to the drawing.
 IMPORTANT JSON naming: width_mm is X width; height_mm is Y LENGTH;
 depth_mm is Z VERTICAL HEIGHT. The legacy names are not view labels.
 Map width_mm=X_width, height_mm=Y_length, depth_mm=Z_height from actual drawing data.
+The overall sizes are those of the FINISHED solid and include everything that sticks out
+(bosses, glands, lugs, feet, buttons, handles). A dimension drawn across the main body only is
+not the overall size. Before replying, add up the extreme X, Y and Z of every body in code and
+make width_mm, height_mm, depth_mm, center_x_mm and center_y_mm equal to them.
 There are no preset part dimensions or station tables. Do not invent measured values.
 ESTIMATED SIZES (rough sketches; founder decision 9 Dec 2026): when the drawing gives at least
 one real size but not every overall dimension, do NOT leave the others null. Estimate each
@@ -88,8 +97,8 @@ to require X symmetry when the drawing supports it and section sizes from the pr
 plan. Use sections=[] when no section size can be responsibly specified. No invented
 accuracy percentages, success guarantees or self-approval. These checks need user review.
 shape_checks sections measure the FINAL solid, including every union (wheel, button,
-boss). A section is the slice of the solid at that Y: width_mm is its X extent (centred on
-center_x_mm) and height_mm is its own Z extent, top minus bottom, wherever it sits. Never put a section station inside the Y range occupied by an added feature;
+boss). A section is the slice of the solid at that Y: width_mm is its own X extent
+and height_mm its own Z extent (max minus min), wherever the slice sits. Never put a section station inside the Y range occupied by an added feature;
 keep each station at least 1 mm outside every feature's Y extent, or omit it.
 Keep plan concise and specific (about 250 words or fewer).
 
@@ -181,6 +190,23 @@ angle, and which section or primitive sets each extreme of the envelope.
         " for Workplane methods.\n" + signature_reference())
 
 
+STANDARD_NOTES = ("script_execution_scope", "script_validation_scope", "script_axes")
+
+
+def _make_ids_unique(items, reserved):
+    used = set(reserved) | {i.get("item_id") for i in items}
+    seen = set(reserved)
+    for item in items:
+        name = item.get("item_id")
+        if name in seen and isinstance(name, str):
+            n = 2
+            while f"{name[:58]}_{n}" in used:
+                n += 1
+            item["item_id"] = f"{name[:58]}_{n}"
+            used.add(item["item_id"])
+        seen.add(item.get("item_id"))
+
+
 def normalize_script_response(text, model, provider_prefix="claude-script", evidence_source="claude_vision"):
     if not text or len(text.encode("utf-8")) > 1_000_000:
         raise ProposalRejected("Empty/oversized AI script proposal.")
@@ -201,13 +227,17 @@ def normalize_script_response(text, model, provider_prefix="claude-script", evid
             item["field_pointer"] = item["field_pointer"][len("/geometry_ir"):]
     for evidence in raw["evidence"]:
         evidence["source"] = evidence_source
+    # The app adds its three standard notes itself. A repair sees the earlier ones in its context and may echo
+    # them, and it may reuse an ID; neither is a reason to throw away a paid reply.
+    raw["assumptions"] = [a for a in raw["assumptions"] if a.get("item_id") not in STANDARD_NOTES]
+    _make_ids_unique(raw["assumptions"] + raw["questions"], STANDARD_NOTES)
     raw["assumptions"].extend([
         {"item_id": "script_execution_scope", "field_pointer": "/code",
          "text": "Experimental AI CAD script: execute only this reviewed revision using a restricted interpreter in a separate, resource-limited process. No arbitrary Python, file/network/shell functions are exposed. This is not an OS security sandbox."},
         {"item_id": "script_validation_scope", "field_pointer": "/plan",
          "text": "Generic checks verify one valid solid, reviewed overall bounds, STEP interchange and STL topology/volume. Internal feature dimensions, ergonomic quality and drawing fidelity require visual inspection. Accept the plan's proposed curvature, simplifications and omissions explicitly."},
         {"item_id": "script_axes", "field_pointer": "/coordinate_system",
-         "text": "Use millimetres, X width, Y length, Z height above underside Z=0; labelled views follow drafting directions (FRONT seen from -Y, TOP from +Z, RIGHT SIDE from +X), an unlabelled concept image puts its forward end at +Y; overall X/Y bounding box centred on (center_x_mm, center_y_mm), (0, 0) unless the drawing's own datum is kept. Single solid body."}])
+         "text": "Use millimetres, X width, Y length, Z height above underside Z=0; labelled views follow drafting directions (FRONT seen from -Y, TOP from +Z, RIGHT SIDE from +X), a 3D sketch has its left visible side as FRONT (-Y) and its right one as +X, unlabelled flat views put an obvious forward end at +Y; overall X/Y bounding box centred on (center_x_mm, center_y_mm), (0, 0) unless the drawing's own datum is kept. Single solid body."}])
     # Invalid/unsupported code and missing values are retained for review blockers,
     # never executed here. Confirmation calls the strict v4 schema validator.
     return Interpretation.model_validate({"provider": f"{provider_prefix}:{model}", **raw})

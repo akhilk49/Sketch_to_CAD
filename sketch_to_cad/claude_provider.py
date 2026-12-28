@@ -145,8 +145,10 @@ class ClaudeScriptProvider:
         except Exception as error:
             code = getattr(error, "status_code", None)
             busy = isinstance(code, int) and code in CLAUDE_BUSY_CODES
+            dropped = isinstance(error, anthropic.APIConnectionError) and not isinstance(error, anthropic.APITimeoutError)
             self.last_request_metrics = {**fingerprints, "model": self.model, "elapsed_seconds": time.perf_counter()-started,
-                                         "status": "provider_unavailable" if busy else "failed",
+                                         "status": "provider_unavailable" if busy else "connection_dropped" if dropped
+                                         else "key_rejected" if code == 401 else "failed",
                                          **({"http_status": code} if isinstance(code, int) else {})}
             raise ValueError(safe_claude_error(error, self.api_key)) from None
         self.last_request_metrics = {**fingerprints, "model": self.model, "elapsed_seconds": time.perf_counter()-started,
@@ -189,6 +191,21 @@ class ClaudeRepairProvider(ClaudeScriptProvider):
         self.context = context
         self.model_views = model_views
         self.fidelity_overlay = fidelity_overlay  # only ever produced together with model_views
+
+    def check_key(self):
+        """Free call (lists models, no inference): a dead key or connection must not cost a repair attempt."""
+        import anthropic
+        factory = self.client_factory or anthropic.Anthropic
+        try:
+            factory(api_key=self.api_key, timeout=20, max_retries=0).models.list(limit=1)
+        except anthropic.APIConnectionError:
+            raise ValueError("Could not reach Anthropic in a free check first. Check the internet connection. "
+                             "No repair request was sent.") from None
+        except Exception as error:
+            if getattr(error, "status_code", None) == 401:
+                raise ValueError("Anthropic rejected the saved API key. Save a working key with "
+                                 "scripts/configure_claude.py. No repair request was sent.") from None
+            # Anything else says nothing about the key; the real request will report its own error.
 
     def request_prompt(self):
         from .ai_repair import repair_prompt

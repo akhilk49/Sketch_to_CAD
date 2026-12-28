@@ -197,7 +197,8 @@ hundredths are within likely run-to-run variation.
 1. DONE 3 Dec 2026 (prompt only): labelled orthographic views now use drafting directions (FRONT
    from −Y, TOP from +Z, RIGHT SIDE from +X, LEFT SIDE from −X; explicit directions on the drawing
    win; never mirror, rotate or swap X/Y). The mouse rule (forward end at +Y) applies only to
-   unlabelled concept images. Not yet re-measured: re-running the same 9 drawings is paid and needs
+   unlabelled concept images (since 24 Dec 2026: only unlabelled flat views; 3D sketches use the drafting
+   frame, left visible side = FRONT). Not yet re-measured: re-running the same 9 drawings is paid and needs
    approval. The review sheet's FRONT panel still looks from +Y but is labelled with its direction.
 2. DONE 3 Dec 2026 (local, no AI request made): measuring step in the browser app, see
    SHOWCASE.md "Measuring a rough sketch". The server re-measures the uploaded drawing from the

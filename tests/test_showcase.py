@@ -67,6 +67,9 @@ def test_browser_review_confirm_generate_downloads_and_mesh(client):
     assert client.get(exported+"/blank.stl").status_code == 200
     assert len(client.get(exported+"/mesh").json()["positions"]) > 100
     assert client.get(exported+"/.env").status_code == 404
+    latest = client.get(prefix+"/latest-model").json()                 # what a reopened review shows
+    assert (latest["run"], latest["revision"]) == (run, review["revision"])
+    assert latest["report"]["cad"]["volume_mm3"] == generated.json()["report"]["cad"]["volume_mm3"]
     assert client.get("/api/sessions/invalid").status_code == 404
 
 
@@ -74,6 +77,7 @@ def test_browser_revision_and_missing_question_gate(client):
     created = post(client, "/api/interpret", data={"mode": "missing_depth", "use_sample": "true"}).json()
     prefix = f"/api/sessions/{created['session_id']}"
     assert created["review"]["blockers"]
+    assert client.get(prefix+"/latest-model").json() == {"run": None}
     ir = deepcopy(created["review"]["interpretation"]["geometry_ir"])
     ir["depth_mm"] = 25
     corrected = post(client, prefix+"/revise", json={"geometry_ir": ir, "answers": {"base_depth": "25 mm"}}).json()

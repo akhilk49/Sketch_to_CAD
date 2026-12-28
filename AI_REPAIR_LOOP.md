@@ -25,10 +25,13 @@ The UI shows the request count and flags sessions containing earlier human engin
 
 ## Constraints and evidence
 
-- Known overall dimensions and existing required symmetry/section checks cannot be changed or weakened by a repair. If the original dimension interpretation is wrong, correct those fields explicitly first; the revised contract still needs confirmation. New/null information can be proposed for review.
+- Founder decision, 24 December 2026: a repair may change values Claude itself proposed (overall sizes marked `ESTIMATE:`, the bounding-box centre, its own `shape_checks`). The app, not Claude, adds one review item per changed value ("CHANGED BY THE REPAIR: ... from ... to ..."), compared with the last confirmed revision (or the first one). Each must be ticked before confirming.
+- Locked, and the reply is refused if changed: overall sizes written on the drawing or measured on it (per the part description), sizes not marked as an estimate, and anything the user typed (in the review or in the description). To change one, type the right value, save, then ask again. Claude is told which values are locked and why (`locked_fields`). If the part description cannot be read, all overall sizes are locked.
+- **Send answers to Claude**: answers to review questions are saved, then one repair request asks Claude to apply them. It needs its own consent and uses one of the three requests. Saving answers alone never changes the script.
 - Only the exact current revision's source hash, code, static blockers, confirmed CAD errors and matching export receipt are used. An older revision's model is never presented as current CAD. The STL is revalidated and rendered locally; no generated image or reference CAD replaces it.
 - Source changes and concurrent user edits during a Google request prevent application of its result. Old revisions, decisions, files and successful exports remain intact. Unchanged code without a clarification question is not presented as a repair.
 - Every repair stores a source-revision/digest context, feedback, evidence hashes, status and result revision in SQLite `ai_repair_attempts`. Confirmed CAD failures are recorded in `cad_failures`. Initial inference metrics are in `inference_metrics`; repair rows retain elapsed request time and SDK token counts when available. Only known numeric usage fields are recorded, never credentials, headers or full SDK responses. Monetary cost is not estimated from token counts.
+- A repair may keep the code and correct only a wrong check, estimate or centre; the change is still listed for acceptance. A reply that changes nothing is refused.
 - Output still needs designer inspection. Generic solid/bounds/STEP/STL checks and optional symmetry/section checks do not prove drawing fidelity. AI visual comparison is also fallible.
 
 The image transport follows Google's [multiple-image guidance](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/image-understanding) and [official Python SDK](https://googleapis.github.io/python-genai/index.html). Source and CAD evidence are separate image parts; structured repair output uses the existing restricted scripting schema.
@@ -36,6 +39,12 @@ The image transport follows Google's [multiple-image guidance](https://docs.clou
 ## Google busy refusals
 
 If Google refuses a repair because it is overloaded (HTTP 503 "high demand") or rate-limited (HTTP 429), no reply was produced, so the attempt is recorded with status `provider_unavailable` and HTTP code, but it **does not count** toward the three-request limit. The error says so. Each retry still needs its own consent click, and busy refusals never reopen a session that has already used its three counted attempts. Timeouts, other errors and every received reply (accepted or rejected) still count.
+
+## Dropped connections
+
+If the internet connection drops during a repair request, no reply arrives. The attempt is recorded with status `connection_dropped` and does not use up one of the three repairs (founder decision, 28 December 2026). It may still have been billed, so a session stops after three drops. Nothing is resent automatically. Timeouts, received replies and other errors still count.
+
+Before each repair the app makes a free call to Anthropic (it lists models, no inference). If the key is rejected or Anthropic cannot be reached, it says so and sends no repair request. A rejected key (HTTP 401, status `key_rejected`) never uses up a repair.
 
 ## When a reply is rejected
 

@@ -352,3 +352,36 @@ def test_step_readback_loss_on_cut_revolved_pole_surface_is_named_with_the_fix(t
     assert "angle1=0.5, angle2=179.5" in str(failure.value)
     report = export_script_bundle(spec(REVOLVED_HEAD.format(a0=0.5, closing=SHORT_OF_AXIS)), tmp_path / "no-poles")
     assert report["cad"]["solid_count"] == 1 and report["stl"]["closed_consistently_oriented"]
+
+
+def test_section_check_accepts_an_off_centre_slice_but_not_a_wrong_size():
+    """24 Dec 2026: a correct slice to one side of the part (b04 gearbox shaft) was refused as a wrong size."""
+    from sketch_to_cad.script_validation import validate_script_shape
+    code = ("result = cq.Workplane('XY').box(100, 40, 10, centered=(True, True, False))"
+            ".union(cq.Workplane('XY').box(30, 20, 10, centered=(True, True, False)).translate((35, 25, 0)))")
+    shape = Interpreter().run(code)
+    shape = shape.val() if hasattr(shape, "val") else shape
+    box = shape.BoundingBox()
+
+    def spec(width):
+        return parse_spec(json.dumps({"schema_version": "4", "operation": "cad_script", "units": "mm",
+                                      "coordinate_system": "xy_centered_z_positive", "width_mm": 100, "height_mm": box.ylen,
+                                      "depth_mm": 10, "center_x_mm": 0, "center_y_mm": (box.ymin + box.ymax) / 2,
+                                      "plan": "Plate with a tab on the right.", "code": code,
+                                      "shape_checks": {"symmetry_x": False,
+                                                       "sections": [{"y_mm": 30, "width_mm": width, "height_mm": 10}]}}))
+    assert validate_script_shape(shape, spec(30))["reviewed_sections"][0]["verified"]
+    with pytest.raises(ValueError, match="width 30.00.*expected width 29"):
+        validate_script_shape(shape, spec(29))
+
+
+def test_echoed_standard_notes_and_repeated_ids_do_not_lose_the_reply():
+    raw = proposal()
+    raw["assumptions"] += [{"item_id": "script_axes", "field_pointer": "/plan", "text": "echoed"},
+                           {"item_id": "proposed_sections", "field_pointer": "/code", "text": "second"}]
+    raw["questions"] = [{"item_id": "proposed_sections", "field_pointer": "/code", "text": "third?"}]
+    result = normalize_script_response(json.dumps(raw), "SIMULATED")
+    assert [a.item_id for a in result.assumptions] == ["proposed_sections", "proposed_sections_2", "script_execution_scope",
+                                                       "script_validation_scope", "script_axes"]
+    assert "echoed" not in [a.text for a in result.assumptions]
+    assert result.questions[0].item_id == "proposed_sections_3"

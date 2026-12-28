@@ -193,7 +193,7 @@ def test_prompt_states_orientation_construction_and_check_placement_rules():
     for leaked in ("65", "120", "8 x 22", "22 mm"):
         assert leaked not in prompt  # no mouse dimensions are injected
     repair = ClaudeRepairProvider.request_prompt(SimpleNamespace(context={}))
-    assert "move or resize the FEATURE" in repair and "never alter the checks" in repair
+    assert "move or resize the FEATURE" in repair and "Never drop or change a check only to get past an error" in repair
 
 
 def test_prompt_loop_example_is_valid_in_the_restricted_language():

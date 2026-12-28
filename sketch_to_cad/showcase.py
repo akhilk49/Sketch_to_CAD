@@ -19,7 +19,7 @@ from .loft_proposal import MouseLoftProposal
 from .claude_provider import DEFAULT_CLAUDE_MODEL, ClaudeDescribeProvider, ClaudeScriptProvider
 from . import part_description as parts
 from .sketch_measure import MeasureRequest, measure_drawing
-from .review_workflow import confirm_session, create_session, generate_session, review_session, revise_session
+from .review_workflow import confirm_session, connect, create_session, generate_session, review_session, revise_session
 
 
 class Correction(BaseModel):
@@ -307,6 +307,21 @@ def create_app(storage: Path | None = None, mcp_storage: Path | None = None) -> 
         from .fidelity import write_session_score
         fidelity = write_session_score(path.parent, review_session(path)["source_drawing"]["path"], path.parent / run)
         return {"run": run, "report": report, "drawing_fidelity": fidelity}
+
+    @app.get("/api/sessions/{session_id}/latest-model")
+    def latest_model(session_id: str):
+        """The newest saved model of this session (nothing is built), so that a reopened review shows it."""
+        path = session_path(session_id)
+        with connect(path) as connection:
+            rows = connection.execute("SELECT revision, output FROM generations ORDER BY rowid DESC").fetchall()
+        for revision, output in rows:
+            folder = path.parent / Path(output).name
+            if (folder / "blank.stl").is_file() and (folder / "validation.json").is_file():
+                score = folder / "drawing_fidelity.json"
+                return {"run": folder.name, "revision": revision,
+                        "report": json.loads((folder / "validation.json").read_text(encoding="utf-8")),
+                        "drawing_fidelity": json.loads(score.read_text(encoding="utf-8")) if score.is_file() else None}
+        return {"run": None}
 
     @app.get("/api/sessions/{session_id}/repair-status")
     def repair_info(session_id: str):

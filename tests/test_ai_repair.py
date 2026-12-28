@@ -168,11 +168,10 @@ def test_source_change_during_request_blocks_apply(session):
     assert review_session(session)['revision']==1
 
 
-@pytest.mark.parametrize('change',['dimension','shape_checks','unchanged_code'])
+@pytest.mark.parametrize('change',['dimension','unchanged_code'])
 def test_invalid_repair_cannot_game_contract_or_claim_unchanged_code_is_repaired(session,change):
     response=raw_response(REPAIRED)
     if change=='dimension':response['geometry_ir']['width_mm']=21
-    elif change=='shape_checks':response['geometry_ir']['shape_checks']['symmetry_x']=False
     else:response['geometry_ir']['code']=BASE
     with pytest.raises(ValueError):repair(session,provider_factory=fake_factory([],response=response))
     assert review_session(session)['revision']==1
@@ -194,6 +193,7 @@ def test_repair_returns_static_unsafe_code_as_blocked_never_executed(session):
 
 def test_http_repair_requires_consent_and_never_auto_confirms(tmp_path,monkeypatch):
     monkeypatch.setattr('sketch_to_cad.claude_provider.settings',lambda:{'ANTHROPIC_API_KEY':'fake'})
+    monkeypatch.setattr(ClaudeRepairProvider,'check_key',lambda self:None)  # no network in tests
     monkeypatch.setattr(ClaudeRepairProvider,'interpret',lambda self,drawing:normalize_script_response(json.dumps(raw_response(REPAIRED)),'SIMULATED'))
     folder=tmp_path/('a'*32)
     folder.mkdir()
@@ -245,7 +245,7 @@ def test_human_geometry_history_is_flagged_not_claimed_as_autonomous(session):
     assert captured[0]['context']['human_assisted_history']
 
 
-def claude_client(reply=None, error=None, seen=None):
+def claude_client(reply=None, error=None, seen=None, check_error=None):
     """Simulated Anthropic client (no network): returns `reply` or raises `error`."""
     def factory(**kwargs):
         if seen is not None:
@@ -254,7 +254,10 @@ def claude_client(reply=None, error=None, seen=None):
             if error is not None:
                 raise error
             return reply
-        return SimpleNamespace(messages=SimpleNamespace(create=create))
+        def models(**_):
+            if check_error is not None:
+                raise check_error
+        return SimpleNamespace(messages=SimpleNamespace(create=create), models=SimpleNamespace(list=models))
     return factory
 
 
@@ -281,7 +284,7 @@ def with_sections(session):
     (lambda r: r['geometry_ir'].update(depth_mm=None), 'overall Z height from 10 mm to a missing/non-numeric value'),
     (lambda r: r['geometry_ir']['shape_checks']['sections'][1].update(width_mm=18), '1 section size(s) changed at Y=10'),
     (lambda r: r['geometry_ir']['shape_checks'].update(sections=[]), '2 required sections became 0'),
-    (lambda r: r['geometry_ir']['shape_checks'].update(symmetry_x=False), 'X-symmetry requirement changed'),
+    (lambda r: r['geometry_ir']['shape_checks'].update(symmetry_x=False), 'X-symmetry requirement removed'),
 ])
 def test_rejected_repair_reports_specific_reason_and_records_it(session, monkeypatch, mutate, expected):
     with_sections(session)
@@ -360,7 +363,44 @@ def test_busy_refusals_do_not_reopen_an_exhausted_budget(session, monkeypatch):
     with pytest.raises(ValueError, match='limit reached'):
         repair(session, provider_factory=raising_factory(monkeypatch, api_error(503)))
     assert repair_status(session) == {'attempts_used': 3, 'attempt_limit': 3, 'human_assisted_history': False,
-                                      'busy_refusals_not_counted': 0}
+                                      'busy_refusals_not_counted': 0, 'dropped_connections': 0}
+
+
+def test_dropped_connections_keep_the_repairs_but_have_their_own_limit(session, monkeypatch):
+    import anthropic, httpx
+    error = anthropic.APIConnectionError(request=httpx.Request('POST', 'https://api.anthropic.com/v1/messages'))
+    for _ in range(2):
+        with pytest.raises(ValueError, match='does not use up one of the 3 repairs, but it may still be billed'):
+            repair(session, provider_factory=raising_factory(monkeypatch, error))
+    assert repair(session, provider_factory=fake_factory([]))['repair_status']['attempts_used'] == 1
+    with pytest.raises(ValueError, match='does not use up'):
+        repair(session, provider_factory=raising_factory(monkeypatch, error))
+    captured = []
+    with pytest.raises(ValueError, match='connection dropped during 3 .*No API request was made'):
+        repair(session, provider_factory=fake_factory(captured))
+    assert not captured and repair_status(session)['dropped_connections'] == 3
+
+
+def test_rejected_key_is_found_free_and_never_uses_a_repair(session, monkeypatch):
+    monkeypatch.setattr('sketch_to_cad.claude_provider.settings', lambda: {'ANTHROPIC_API_KEY': FAKE_KEY})
+    import anthropic, httpx
+    offline = anthropic.APIConnectionError(request=httpx.Request('GET', 'https://api.anthropic.com/v1/models'))
+    for problem, text in ((api_error(401), 'rejected the saved API key'), (offline, 'Could not reach Anthropic')):
+        client = claude_client(check_error=problem, error=AssertionError('a paid request was sent'))
+        with pytest.raises(ValueError, match=text + '.*No repair request was sent'):
+            repair(session, provider_factory=lambda **kw: ClaudeRepairProvider(client_factory=client, model='claude-simulated', **kw))
+    with pytest.raises(ValueError, match='status 401'):  # the key dies between the check and the request
+        repair(session, provider_factory=raising_factory(monkeypatch, api_error(401)))
+    status = repair_status(session)
+    assert status['attempts_used'] == 0 and status['dropped_connections'] == 0
+
+
+def test_api_timeout_is_not_a_dropped_connection(session, monkeypatch):
+    import anthropic, httpx
+    error = anthropic.APITimeoutError(request=httpx.Request('POST', 'https://api.anthropic.com/v1/messages'))
+    with pytest.raises(ValueError, match='did not answer within'):
+        repair(session, provider_factory=raising_factory(monkeypatch, error))
+    assert repair_status(session)['attempts_used'] == 1 and repair_status(session)['dropped_connections'] == 0
 
 
 def test_request_time_limit_allows_slow_thinking_replies_and_stays_inside_reservation_window(monkeypatch):
@@ -404,3 +444,129 @@ def test_client_timeout_says_claude_did_not_answer_and_still_counts(session, mon
     assert 'did not answer within 240 seconds' in str(raised.value)
     assert 'does not count' not in str(raised.value)
     assert repair_status(session)['attempts_used'] == 1
+
+
+def test_repair_that_echoes_the_reviewed_assumptions_is_applied_confirmed_and_built(session):
+    """24 Dec 2026: paid repairs were refused with 'Review item IDs must be unique'."""
+    approve(session)
+    echoed=raw_response(REPAIRED)
+    echoed['assumptions']=review_session(session)['interpretation']['assumptions']  # includes the app's standard notes
+    echoed['questions']=[{'item_id':'test_shape','text':'Repeated ID?','field_pointer':'/plan'}]
+    result=repair(session,provider_factory=fake_factory([],echoed))
+    ids=[i['item_id'] for k in ('assumptions','questions') for i in result['review']['interpretation'][k]]
+    assert result['review']['revision']==2 and len(set(ids))==len(ids)==5
+    revise_session(session,result['review']['interpretation']['geometry_ir'],{'test_shape_2':'Yes.'})
+    assert approve(session)['generation_allowed']
+    assert generate_session(session,session.parent/'echoed')['cad']['valid']
+
+
+# ---- Founder decision, 24 Dec 2026: a repair may change Claude's own values, each one accepted by the user ----
+
+def estimated(response, *names):
+    response['assumptions'] += [{'item_id': f'est_{n}', 'field_pointer': f'/{n}', 'text': f'ESTIMATE: {n} scaled from the drawing.'} for n in names]
+    return response
+
+
+@pytest.fixture
+def estimate_session(tmp_path):
+    folder = tmp_path/('c'*32)
+    folder.mkdir()
+    (folder/'drawing.png').write_bytes(SOURCE.read_bytes())
+
+    class Provider:
+        def interpret(self, drawing):
+            return normalize_script_response(json.dumps(estimated(raw_response(), 'width_mm', 'depth_mm')), 'SIMULATED')
+    create_session(folder/'review.sqlite', folder/'drawing.png', Provider())
+    return folder/'review.sqlite'
+
+
+def wider(width=24):
+    r = estimated(raw_response(BASE.replace('box(20,', f'box({width},')), 'width_mm', 'depth_mm')
+    r['geometry_ir']['width_mm'] = width
+    r['geometry_ir']['shape_checks'] = {'symmetry_x': True, 'sections': [{'y_mm': 0, 'width_mm': width, 'height_mm': 10}]}
+    return r
+
+
+def change_items(path):
+    return {a['item_id']: a['text'] for a in review_session(path)['interpretation']['assumptions'] if a['item_id'].startswith('repair_change_')}
+
+
+def test_repair_may_change_an_estimate_and_its_own_checks_but_each_change_needs_acceptance(estimate_session):
+    captured = []
+    repair(estimate_session, provider_factory=fake_factory(captured, wider()))
+    assert set(captured[0]['context']['locked_fields']) == {'height_mm'}
+    items = change_items(estimate_session)
+    assert set(items) == {'repair_change_width_mm', 'repair_change_shape_checks'}
+    assert 'overall X width from 20 mm to 24 mm' in items['repair_change_width_mm']
+    r = review_session(estimate_session)
+    own = [a['item_id'] for a in r['interpretation']['assumptions'] if a['item_id'] not in items]
+    with pytest.raises(ValueError, match='every listed assumption'):
+        confirm_session(estimate_session, r['revision'], r['digest'], own)
+    approve(estimate_session)
+    assert generate_session(estimate_session, estimate_session.parent/'wider')['cad']['valid']
+
+
+def test_change_stays_listed_until_confirmed_and_claude_cannot_forge_or_hide_it(estimate_session):
+    repair(estimate_session, provider_factory=fake_factory([], wider()))
+    second = wider()
+    second['geometry_ir']['code'] += "\nresult=result.faces('>Z').workplane().hole(2)"
+    second['assumptions'].append({'item_id': 'repair_change_width_mm', 'field_pointer': '/width_mm', 'text': 'Nothing changed.'})
+    repair(estimate_session, provider_factory=fake_factory([], second))
+    assert 'from 20 mm to 24 mm' in change_items(estimate_session)['repair_change_width_mm']
+    approve(estimate_session)
+    third = wider()
+    repair(estimate_session, provider_factory=fake_factory([], third))
+    assert not change_items(estimate_session)  # nothing differs from the confirmed revision
+
+
+def test_value_typed_by_the_user_is_locked_even_if_it_was_an_estimate(estimate_session):
+    ir = deepcopy(review_session(estimate_session)['interpretation']['geometry_ir'])
+    ir['width_mm'] = 22
+    revise_session(estimate_session, ir)
+    with pytest.raises(ValueError, match='locked .typed by you.'):
+        repair(estimate_session, provider_factory=fake_factory([], wider()))
+    assert review_session(estimate_session)['revision'] == 2
+
+
+@pytest.mark.parametrize('source, first, reason', [('dimensioned', 20, 'written on the drawing'),
+                                                   ('scaled', 20, 'measured on the drawing'),
+                                                   ('estimated', 18, 'typed by you'), ('estimated', 20, None), (None, 20, 'origin')])
+def test_part_description_decides_what_is_locked(estimate_session, source, first, reason):
+    def overall(width):
+        return {'overall': {n: {'name': n, 'value_mm': v, 'source': source or 'estimated'}
+                            for n, v in (('width_mm', width), ('height_mm', 30), ('depth_mm', 10))}}
+    folder = estimate_session.parent
+    record = folder.parent/'descriptions'/'d'
+    record.mkdir(parents=True)
+    (record/'description.json').write_text(json.dumps({'revisions': [{'description': overall(first)}]}) if source else 'broken')
+    (folder/'part_description.json').write_text(json.dumps({'description_id': 'd', 'description': overall(20)}))
+    if reason is None:
+        assert repair(estimate_session, provider_factory=fake_factory([], wider()))['review']['revision'] == 2
+    else:
+        with pytest.raises(ValueError, match=reason):
+            repair(estimate_session, provider_factory=fake_factory([], wider()))
+
+
+def test_saved_answers_reach_claude_and_are_not_a_geometry_correction(estimate_session):
+    question = wider()
+    question['questions'] = [{'item_id': 'top', 'field_pointer': '/code', 'text': 'Top 55 or 60?'}]
+    repair(estimate_session, provider_factory=fake_factory([], question))
+    r = review_session(estimate_session)
+    revise_session(estimate_session, r['interpretation']['geometry_ir'], {'top': '60'})
+    assert not repair_status(estimate_session)['human_assisted_history']
+    captured = []
+    repair(estimate_session, provider_factory=fake_factory(captured, wider(26)))
+    assert captured[0]['context']['answers'] == {'top': '60'}
+    from sketch_to_cad.ai_repair import repair_prompt
+    assert 'apply every one' in repair_prompt(captured[0]['context'])
+
+
+def test_repair_of_only_a_wrong_check_keeps_the_code_and_is_shown_for_acceptance(session):
+    checks = {'symmetry_x': True, 'sections': [{'y_mm': 0.0, 'width_mm': 20.0, 'height_mm': 10.0}]}
+    response = raw_response(BASE)
+    response['geometry_ir']['shape_checks'] = checks
+    review = repair(session, provider_factory=fake_factory([], response=response))['review']
+    assert review['revision'] == 2 and review['interpretation']['geometry_ir']['shape_checks'] == checks
+    assert set(change_items(session)) == {'repair_change_shape_checks'}
+    with pytest.raises(ValueError, match='unchanged CAD code'):  # a second identical reply repairs nothing
+        repair(session, provider_factory=fake_factory([], response=response))

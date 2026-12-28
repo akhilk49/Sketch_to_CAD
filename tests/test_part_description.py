@@ -161,3 +161,16 @@ def test_long_relations_and_notes_are_accepted_up_to_the_limits():
     assert PartDescription.model_validate(ok)
     with pytest.raises(ValidationError):
         PartDescription.model_validate(described(components=[dict(DESCRIPTION["components"][0], relations="r" * 601)]))
+
+
+def test_many_sizes_are_accepted_and_the_limits_are_told_to_the_ai():
+    """24 Dec 2026: more than 8 sizes lost a paid reply, and the prompt never named the limit."""
+    from sketch_to_cad.part_description import MAX_QUESTIONS, MAX_SIZES, description_prompt
+    size = {"name": "station", "value_mm": 10, "source": "dimensioned"}
+    data = described()
+    data["components"][0]["sizes"] = [size] * MAX_SIZES
+    assert len(normalize_description(json.dumps(data)).components[0].sizes) == MAX_SIZES
+    data["components"][0]["sizes"] = [size] * (MAX_SIZES + 1)
+    with pytest.raises(ValueError):
+        normalize_description(json.dumps(data))
+    assert f"at most {MAX_SIZES})" in description_prompt() and f"at most {MAX_QUESTIONS}, most" in description_prompt()

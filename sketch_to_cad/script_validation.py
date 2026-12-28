@@ -143,11 +143,13 @@ def validate_script_shape(shape, spec):
             box = cut.BoundingBox()
             # height_mm is the slice's own Z extent (top minus bottom). It used to be measured from Z=0, which
             # only fits bodies sitting on the base (the mouse); a raised slice (an earbud head) could never pass.
-            actual = [box.xmin,box.xmax,box.zlen]
-            target = [cx-section.width_mm/2,cx+section.width_mm/2,section.height_mm]
+            # width_mm is likewise the slice's own X extent: a slice to one side of the part (a shaft's collar end,
+            # a base lip) is not centred on it. symmetry_x above still pins the position of every slice.
+            actual = [box.xlen,box.zlen]
+            target = [section.width_mm,section.height_mm]
             if any(abs(a-b)>.1 for a,b in zip(actual,target)):
                 raise ValueError(f"Reviewed section dimensions at Y={section.y_mm} do not match (0.1 mm tolerance): "
-                                 f"actual X {box.xmin:.2f}..{box.xmax:.2f}, Z {box.zmin:.2f}..{box.zmax:.2f} "
+                                 f"actual X {box.xmin:.2f}..{box.xmax:.2f} (width {box.xlen:.2f}), Z {box.zmin:.2f}..{box.zmax:.2f} "
                                  f"(height {box.zlen:.2f}); expected width {section.width_mm:g}, height {section.height_mm:g}.")
             results.append({"y_mm":section.y_mm,"width_mm":box.xlen,"height_mm":box.zlen,"verified":True})
         report["reviewed_sections"] = results

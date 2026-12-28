@@ -11,11 +11,12 @@ function buttons(){
   $('analyze').disabled=busy;$('describe').disabled=busy;
   for(const el of document.querySelectorAll('#describe-content input, #describe-content select, #describe-content button'))el.disabled=busy;
   if(descRecord){$('describe-save').disabled=busy||!descDirty;$('describe-write').disabled=busy||descDirty||!$('describe-consent').checked;}
-  for(const id of ['measure-open','measure-clear','repair-feedback','repair-consent','mouse-drawing','cad-code','mouse-loft','sample','drawing','mode','api-consent','accept','ir'])$(id).disabled=busy;
-  for(const input of document.querySelectorAll('#base-fields input, #questions input'))input.disabled=busy;
+  for(const id of ['measure-open','measure-clear','repair-feedback','repair-consent','answers-consent','mouse-drawing','cad-code','mouse-loft','sample','drawing','mode','api-consent','accept','ir'])$(id).disabled=busy;
+  for(const input of document.querySelectorAll('#base-fields input, #questions input, #repair-change-list input'))input.disabled=busy;
   $('save').disabled=busy || !review || !dirty;
-  $('confirm').disabled=busy || !review?.ready_for_confirmation || dirty || !$('accept').checked;
+  $('confirm').disabled=busy || !review?.ready_for_confirmation || dirty || !$('accept').checked || !changesAccepted();
   $('generate').disabled=busy || !review?.generation_allowed || dirty;
+  $('answers-send').disabled=busy || !review || !Object.keys(typedAnswers()).length || !$('answers-consent').checked || repairUsed>=repairLimit;
   $('repair').disabled=busy || !review || dirty || !$('repair-consent').checked || repairUsed>=repairLimit;
 }
 async function request(url, options={}){
@@ -29,6 +30,8 @@ async function run(message, action){
   busy=true; buttons(); status(message);
   try{await action();}catch(error){status((sessionId&&review?`Saved review ${sessionId.slice(0,8)} · revision ${review.revision}: `:'')+error.message,true);}finally{busy=false;buttons();}
 }
+const typedAnswers=()=>{const a={};for(const i of $('questions').querySelectorAll('input'))if(i.value.trim())a[i.dataset.question]=i.value.trim();return a;};
+const changesAccepted=()=>[...$('repair-change-list').querySelectorAll('input')].every(i=>i.checked);
 function markDirty(){dirty=true;$('accept').checked=false;buttons();status('Corrections pending. Save as a new revision, then review and confirm again.');}
 function clearModel(){if(object){scene.remove(object);object.geometry.dispose();object.material.dispose();object=null;}$('empty-view').hidden=false;$('downloads').hidden=true;$('fidelity').hidden=true;$('dimensions').textContent='—';$('volume').textContent='—';$('validity').textContent='Not generated';$('model-state').textContent='Awaiting confirmed geometry';}
 function rememberSession(){const url=new URL(location.href);if(sessionId)url.searchParams.set('session',sessionId);else url.searchParams.delete('session');history.replaceState(null,'',url);}
@@ -98,17 +101,32 @@ function renderReview(next){
     textList($('features'),ir.sections.map(s=>`${s.section_id}: Y ${s.y_mm} mm · width ${s.width_mm} mm · height ${s.height_mm} mm`));
   }
   for(const feature of features){const card=document.createElement('div');card.className='feature-card';const heading=document.createElement('b');heading.textContent=feature.feature_id+' · '+feature.operation.replaceAll('_',' ');const dims=document.createElement('span');dims.textContent=`Center (${feature.x_mm??'?'}, ${feature.y_mm??'?'}) mm · `+(feature.operation==='rectangular_recess'?`${feature.width_mm??'?'} × ${feature.height_mm??'?'} mm`:`Ø${feature.diameter_mm??'?'} mm`)+(feature.operation==='through_hole'?' · through':` · depth ${feature.depth_mm??'?'} mm`);card.append(heading,dims);$('features').append(card);}
-  textList($('evidence'),proposal.evidence.map(e=>e.description));textList($('assumptions'),proposal.assumptions.map(a=>a.text));
+  textList($('evidence'),proposal.evidence.map(e=>e.description));const changed=a=>a.item_id.startsWith('repair_change_');
+  textList($('assumptions'),proposal.assumptions.filter(a=>!changed(a)).map(a=>a.text));
+  $('repair-change-list').replaceChildren(...proposal.assumptions.filter(changed).map(a=>{const box=el('input',{type:'checkbox'});box.onchange=buttons;return el('label',{className:'check'},box,el('span',{textContent:a.text}));}));
+  $('repair-changes').hidden=!proposal.assumptions.some(changed);
   $('questions').replaceChildren();$('questions-title').hidden=!proposal.questions.length;
-  for(const question of proposal.questions){const label=document.createElement('label');label.textContent=question.text;const input=document.createElement('input');input.dataset.question=question.item_id;input.value=review.answers[question.item_id]||'';input.placeholder='Resolution note; also correct the corresponding dimension';input.oninput=markDirty;label.append(input);$('questions').append(label);}
+  for(const question of proposal.questions){const label=document.createElement('label');label.textContent=question.text;const input=document.createElement('input');input.dataset.question=question.item_id;input.value=review.answers[question.item_id]||'';input.placeholder='Your answer';input.oninput=markDirty;label.append(input);$('questions').append(label);}
+  $('answers-panel').hidden=!proposal.questions.length||ir.schema_version!=='4'||!claudeSession;$('answers-consent').checked=false;
   textList($('blockers'),review.blockers);buttons();
 }
 $('ir').oninput=markDirty;$('accept').onchange=buttons;
-$('repair-consent').onchange=buttons;
+$('repair-consent').onchange=buttons;$('answers-consent').onchange=buttons;
 $('repair').onclick=()=>run('Asking Claude to compare the drawing, prior script and available CAD evidence…',async()=>{
   if(dirty||!$('repair-consent').checked)throw new Error('Save edits and consent to one repair request first.');
   const feedback=$('repair-feedback').value.trim();if(!feedback)throw new Error('Describe what needs correcting.');
   $('repair-consent').checked=false;
+  await sendRepair(feedback);
+});
+// Answers alone never change the script: save them, then ask Claude to apply them (one paid request).
+$('answers-send').onclick=()=>run('Saving your answers and asking Claude to apply them…',async()=>{
+  const answers=typedAnswers();
+  if(!$('answers-consent').checked||!Object.keys(answers).length)throw new Error('Answer a question and allow one Claude request first.');
+  $('answers-consent').checked=false;
+  renderReview(await post(`/api/sessions/${sessionId}/revise`,{geometry_ir:JSON.parse($('ir').value),answers}));
+  await sendRepair('Apply my answers to your questions to the model. Keep everything else as it is.');
+});
+async function sendRepair(feedback){
   try{
     const data=await post(`/api/sessions/${sessionId}/repair`,{revision:review.revision,digest:review.digest,feedback,allow_api:true});
     clearModel();renderReview(data.review);
@@ -118,7 +136,7 @@ $('repair').onclick=()=>run('Asking Claude to compare the drawing, prior script 
       showRepairCounts(await request(`/api/sessions/${sessionId}/repair-status`));
     }catch{$('repair-count').textContent='Request count unavailable. Refresh before another repair.';repairUsed=repairLimit;}
   }
-});
+}
 $('cad-code').oninput=()=>{try{const edited=JSON.parse($('ir').value);edited.code=$('cad-code').value;$('ir').value=JSON.stringify(edited,null,2);markDirty();}catch{status('Fix Advanced Geometry IR JSON before editing the script.',true);}};
 $('mouse-drawing').onclick=()=>run('Loading mouse concept drawing…',async()=>{
   const response=await fetch('/api/mouse-concept');if(!response.ok)throw new Error('Mouse drawing could not be loaded.');
@@ -134,7 +152,7 @@ $('mouse-loft').onclick=()=>run('Preparing mouse cross-sections for review…',a
   sessionId=data.session_id;renderReview(data.review);$('step2').classList.add('active');
   status('Review the eight proposed sections and solid-body assumptions. Edit sections in Advanced Geometry IR, save, then confirm before generating.');
 });
-$('save').onclick=()=>run('Validating corrections…',async()=>{const ir=JSON.parse($('ir').value),answers={};for(const input of $('questions').querySelectorAll('input'))if(input.value.trim())answers[input.dataset.question]=input.value.trim();const next=await post(`/api/sessions/${sessionId}/revise`,{geometry_ir:ir,answers});renderReview(next);status(next.blockers.length?'Revision saved with blockers. Resolve them before confirmation.':'Corrections saved. Review and confirm this new revision.');});
+$('save').onclick=()=>run('Validating corrections…',async()=>{const ir=JSON.parse($('ir').value),answers=typedAnswers();const next=await post(`/api/sessions/${sessionId}/revise`,{geometry_ir:ir,answers});renderReview(next);status(next.blockers.length?'Revision saved with blockers. Resolve them before confirmation.':'Saved. Answers alone do not change the model; send them to Claude to apply them. Otherwise review and confirm this revision.');});
 $('confirm').onclick=()=>run('Recording confirmation for this exact revision…',async()=>{
   if(dirty||!$('accept').checked)throw new Error('Save corrections and accept the current revision first.');
   const next=await post(`/api/sessions/${sessionId}/confirm`,{revision:review.revision,digest:review.digest,accepted_assumptions:review.interpretation.assumptions.map(a=>a.item_id),confirmed:true});renderReview(next);status('Interpretation confirmed. Generate CAD to build and validate the actual solid.');
@@ -148,14 +166,18 @@ function showFidelity(f,prefix){
     'Match to drawing, outer outline only (1.000 = same outline): '+views.map(([name,v])=>v.error?`${name}: not scored`:
       `${name}: ${v.iou.toFixed(3)}, edges off by up to ${v.p95_dev_mm} mm (95%), ${v.max_dev_mm} mm worst`).join(' · ')+'. Holes and inner lines are not checked.';
 }
-$('generate').onclick=()=>run('Building solid, validating features, checking STEP round-trip and STL…',async()=>{
-  const data=await post(`/api/sessions/${sessionId}/generate`), prefix=`/api/sessions/${sessionId}/exports/${data.run}`;
+async function showModel(data,revision){
+  const prefix=`/api/sessions/${sessionId}/exports/${data.run}`;
   const mesh=await request(prefix+'/mesh');showMesh(mesh.positions);
-  $('dimensions').textContent=data.report.cad.dimensions_mm.map(n=>Number(n.toFixed(3))).join(' × ')+' mm';$('validity').textContent='Valid solid · shape needs review';$('volume').textContent=data.report.cad.volume_mm3.toLocaleString(undefined,{maximumFractionDigits:2})+' mm³';$('model-state').textContent=`Generated revision ${review.revision}`;
+  $('dimensions').textContent=data.report.cad.dimensions_mm.map(n=>Number(n.toFixed(3))).join(' × ')+' mm';$('validity').textContent='Valid solid · shape needs review';$('volume').textContent=data.report.cad.volume_mm3.toLocaleString(undefined,{maximumFractionDigits:2})+' mm³';$('model-state').textContent=revision===review.revision?`Generated revision ${revision}`:`Older model · revision ${revision}`;
   for(const [id,name] of [['download-step','blank.step'],['download-stl','blank.stl'],['download-report','validation.json']])$(id).href=prefix+'/'+name;
   $('download-views').href=prefix+'/model_views.png';$('download-views').hidden=!data.report.model_views;
   showFidelity(data.drawing_fidelity,prefix);
-  $('downloads').hidden=false;$('step3').classList.add('active');status('CAD geometry/export checks passed. Compare the actual model with the drawing; these checks do not establish visual resemblance.');
+  $('downloads').hidden=false;$('step3').classList.add('active');
+}
+$('generate').onclick=()=>run('Building solid, validating features, checking STEP round-trip and STL…',async()=>{
+  await showModel(await post(`/api/sessions/${sessionId}/generate`),review.revision);
+  status('CAD geometry/export checks passed. Compare the actual model with the drawing; these checks do not establish visual resemblance.');
 });
 // ---- Measuring tool: one known size + a box per view, measured locally by /api/measure (no AI). ----
 const VIEW_NAMES={front:'Front',right_side:'Right side',left_side:'Left side',top:'Top'};
@@ -373,6 +395,8 @@ try{
     $('mode').value=provider.startsWith('mock:missing_depth')?'missing_depth':provider.startsWith('mock:')?'mock':'claude_script';$('mode').onchange();
     showRepairCounts(await request(`/api/sessions/${saved}/repair-status`));
     status('Saved review restored. Review the latest revision and assumptions; generation requires its exact confirmation.');
+    const model=await request(`/api/sessions/${saved}/latest-model`);
+    if(model.run){await showModel(model,model.revision);if(model.revision!==restored.revision)status(`Saved review restored. The model shown was built from revision ${model.revision}, not from the latest revision ${restored.revision}.`);}
   }
 }catch(error){status(error.message,true);}
 buttons();

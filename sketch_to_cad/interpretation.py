@@ -30,7 +30,7 @@ class Interpretation(BaseModel):
     summary: str = Field(min_length=1, max_length=2000)
     geometry_ir: dict[str, Any]
     evidence: list[Evidence] = Field(max_length=100)
-    assumptions: list[ReviewItem] = Field(max_length=32)
+    assumptions: list[ReviewItem] = Field(max_length=40)  # Claude's own, plus the notes the app adds
     questions: list[ReviewItem] = Field(max_length=32)
 
     @model_validator(mode="after")
