@@ -26,18 +26,14 @@ Expected: all tests pass. These use fake AI clients; no paid request is made.
 
 ## 3. Add your own API key (only for live AI interpretation)
 
-No keys are included. Use your own; each script asks with a hidden prompt and saves it to a local `.env`
+No keys are included. Use your own; the script asks with a hidden prompt and saves it to a local `.env`
 that is never shared:
 
 ```powershell
 .\.venv\Scripts\python.exe scripts/configure_claude.py
 ```
 
-```powershell
-.\.venv\Scripts\python.exe scripts/configure_gemini.py
-```
-
-Claude requests are billed to your Anthropic account (no free tier). Gemini has a small free daily quota.
+Claude requests are billed to your Anthropic account (no free tier).
 
 ## 4. Launch the browser app
 
@@ -47,10 +43,10 @@ Claude requests are billed to your Anthropic account (no free tier). Gemini has 
 
 Open http://127.0.0.1:8765. Then:
 
-1. Choose a drawing from `examples\drawings\` (e.g. `challenge_05.png` … `challenge_08.png`).
-2. Pick **Claude · experimental CAD scripting** and click Analyze (one paid request, with a consent box).
-3. Answer the questions **without changing dimensions**, tick the review box, **Confirm interpretation**,
-   then **Generate CAD**.
+1. Click **New project** and choose a drawing from `examples\drawings\` (e.g. `challenge_05.png` … `challenge_08.png`).
+2. Click **Skip the check and write CAD now** (one paid request; a dialog asks first).
+3. Answer any questions **without changing dimensions**, tick the review box and click **Confirm and build**.
+   Answers have to be sent to Claude first, which is one more paid request.
 4. Download STEP/STL. Results are saved under `outputs\showcase\`.
 
 Expected answers for the challenge drawings are in `examples\benchmarks\challenge_*_expected.json`.

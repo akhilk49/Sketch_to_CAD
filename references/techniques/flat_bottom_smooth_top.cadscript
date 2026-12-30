@@ -1,0 +1,16 @@
+# Low body with a flat base and a smooth curved top, lofted through half-ellipses
+# envelope: {"width_x_mm": 46, "length_y_mm": 72, "height_z_mm": 14}
+# Each row: y, half width, height. Evenly spaced, one highest station, finite ends.
+rows = [[-36, 8, 5], [-27, 14.5, 8.8], [-18, 19.5, 11.6], [-9, 22.2, 13.4], [0, 23, 14],
+        [9, 22.2, 13.4], [18, 19.5, 11.6], [27, 14.5, 8.8], [36, 8, 5]]
+wires = []
+for i in range(9):
+    y = rows[i][0]
+    hw = rows[i][1]
+    # dir -Y makes angles 0 to 180 arch upward; dir +Y would put the arch below Z=0.
+    arch = cq.Edge.makeEllipse(hw, rows[i][2], pnt=cq.Vector(0, y, 0), dir=cq.Vector(0, -1, 0),
+                               xdir=cq.Vector(1, 0, 0), angle1=0, angle2=180)
+    # The straight line closes every section on Z=0, which makes the base one flat plane.
+    base = cq.Edge.makeLine(cq.Vector(-hw, y, 0), cq.Vector(hw, y, 0))
+    wires.append(cq.Wire.assembleEdges([arch, base]))
+result = cq.Workplane("XY").newObject([cq.Solid.makeLoft(wires, False)])

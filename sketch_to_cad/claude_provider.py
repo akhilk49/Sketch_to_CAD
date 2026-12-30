@@ -1,9 +1,9 @@
 """Anthropic Claude adapter for experimental CAD scripting and repair.
 
-Produces review data only; never executes model output. Mirrors the Gemini
-adapter's guarantees: explicit per-request consent, the exact reviewed drawing
-bytes, one attempt with no automatic retries or fallbacks, redacted errors,
-and the same restricted-script schema, parser and repair contract.
+Produces review data only; never executes model output. Guarantees: explicit
+per-request consent, the exact reviewed drawing bytes, one attempt with no
+automatic retries or fallbacks, redacted errors, and the shared restricted-script
+schema, parser (script_prompt.py) and repair contract (ai_repair.py).
 """
 from __future__ import annotations
 
@@ -13,9 +13,10 @@ import json
 import re
 import time
 
-from .gemini_provider import (MAX_OUTPUT_TOKENS, REQUEST_TIMEOUT_SECONDS, ProposalRejected, read_verified_image,
-                              rejection_reason, settings)
-from .gemini_script_provider import normalize_script_response, script_prompt, script_response_schema
+from .ai_common import (MAX_OUTPUT_TOKENS, REQUEST_TIMEOUT_SECONDS, ProposalRejected, read_verified_image,
+                        rejection_reason, settings)
+from .script_prompt import (add_measurement_evidence, measured_prompt, normalize_script_response,
+                            script_response_schema)
 from .interpretation import DrawingSource, Interpretation
 
 DEFAULT_CLAUDE_MODEL = "claude-opus-5-5"
@@ -67,13 +68,31 @@ def safe_claude_error(error: Exception, api_key: str) -> str:
     return f"Claude request failed (status {status}).{explanation} No geometry generated; no mock fallback was used."
 
 
+def check_key(api_key: str, client_factory=None, note: str = "") -> None:
+    """Free call (lists models, no inference). Raises only when the key is refused or Anthropic cannot be reached."""
+    import anthropic
+    try:
+        (client_factory or anthropic.Anthropic)(api_key=api_key, timeout=20, max_retries=0).models.list(limit=1)
+    except anthropic.APIConnectionError:
+        raise ValueError("Could not reach Anthropic in a free check. Check the internet connection." + note) from None
+    except Exception as error:
+        if getattr(error, "status_code", None) == 401:
+            raise ValueError("Anthropic rejected the saved API key. Save a working key with "
+                             "scripts/configure_claude.py." + note) from None
+        # Anything else says nothing about the key; a real request will report its own error.
+
+
 class ClaudeScriptProvider:
     provider_name = "Anthropic"
     label = "claude-script"
 
-    def __init__(self, *, allow_api: bool = False, model: str | None = None, client_factory=None):
+    def __init__(self, *, allow_api: bool = False, model: str | None = None, client_factory=None, measurements=None,
+                 description=None):
         if not allow_api:
             raise ValueError("Explicit consent to upload this drawing and make a billable Claude request is required.")
+        self.measurements = measurements  # optional result of sketch_measure.measure_drawing
+        # optional (PartDescription, revision, author) the user confirmed in the describe-first step
+        self.description = description
         config = settings()
         self.api_key = config.get("ANTHROPIC_API_KEY", "")
         if not self.api_key:
@@ -85,7 +104,8 @@ class ClaudeScriptProvider:
         self.last_request_metrics = {}
 
     def request_prompt(self):
-        return script_prompt()
+        from .part_description import script_block
+        return measured_prompt(self.measurements) + (script_block(self.description[0]) if self.description else "")
 
     def request_schema(self):
         return claude_schema(script_response_schema())
@@ -97,7 +117,15 @@ class ClaudeScriptProvider:
         return []
 
     def normalize(self, text):
-        return normalize_script_response(text, self.model, provider_prefix=self.label, evidence_source="claude_vision")
+        proposal = normalize_script_response(text, self.model, provider_prefix=self.label, evidence_source="claude_vision")
+        proposal = add_measurement_evidence(proposal, self.measurements)
+        if self.description:
+            from .part_description import evidence_lines
+            data = proposal.model_dump(mode="json")
+            data["evidence"] = ([{"field_pointer": "/plan", "description": line, "source": "part_description"}
+                                 for line in evidence_lines(*self.description)] + data["evidence"])[:100]
+            proposal = Interpretation.model_validate(data)
+        return proposal
 
     def request_content(self, content, mime):
         blocks = [{"type": "image", "source": {"type": "base64", "media_type": mime,
@@ -131,8 +159,10 @@ class ClaudeScriptProvider:
         except Exception as error:
             code = getattr(error, "status_code", None)
             busy = isinstance(code, int) and code in CLAUDE_BUSY_CODES
+            dropped = isinstance(error, anthropic.APIConnectionError) and not isinstance(error, anthropic.APITimeoutError)
             self.last_request_metrics = {**fingerprints, "model": self.model, "elapsed_seconds": time.perf_counter()-started,
-                                         "status": "provider_unavailable" if busy else "failed",
+                                         "status": "provider_unavailable" if busy else "connection_dropped" if dropped
+                                         else "key_rejected" if code == 401 else "failed",
                                          **({"http_status": code} if isinstance(code, int) else {})}
             raise ValueError(safe_claude_error(error, self.api_key)) from None
         self.last_request_metrics = {**fingerprints, "model": self.model, "elapsed_seconds": time.perf_counter()-started,
@@ -170,13 +200,18 @@ class ClaudeScriptProvider:
 class ClaudeRepairProvider(ClaudeScriptProvider):
     label = "claude-script"
 
-    def __init__(self, *, context, model_views=None, **kwargs):
+    def __init__(self, *, context, model_views=None, fidelity_overlay=None, **kwargs):
         super().__init__(**kwargs)
         self.context = context
         self.model_views = model_views
+        self.fidelity_overlay = fidelity_overlay  # only ever produced together with model_views
+
+    def check_key(self):
+        """Free call (lists models, no inference): a dead key or connection must not cost a repair attempt."""
+        check_key(self.api_key, self.client_factory, " No repair request was sent.")
 
     def request_prompt(self):
-        from .gemini_repair import repair_prompt
+        from .ai_repair import repair_prompt
         return repair_prompt(self.context)
 
     def effort(self):
@@ -184,9 +219,27 @@ class ClaudeRepairProvider(ClaudeScriptProvider):
         return "medium"
 
     def extra_images(self):
-        return [self.model_views] if self.model_views is not None else []
+        return [image for image in (self.model_views, self.fidelity_overlay) if image is not None]
 
     def normalize(self, text):
-        from .gemini_repair import finish_repair_proposal
+        from .ai_repair import finish_repair_proposal
         proposal = normalize_script_response(text, self.model, provider_prefix="claude-script", evidence_source="claude_vision")
         return finish_repair_proposal(proposal, self.context, f"claude-script-repair:{self.model}")
+
+
+class ClaudeDescribeProvider(ClaudeScriptProvider):
+    """First request of the describe-first flow: what the part is, no CAD code."""
+    label = "claude-describe"
+
+    def request_prompt(self):
+        from .part_description import description_prompt
+        from .sketch_measure import measurement_prompt
+        return description_prompt() + (measurement_prompt(self.measurements) if self.measurements else "")
+
+    def request_schema(self):
+        from .part_description import description_schema
+        return claude_schema(description_schema())
+
+    def normalize(self, text):
+        from .part_description import normalize_description
+        return normalize_description(text)

@@ -380,3 +380,711 @@ Next: founder uploads challenge_02.png in real Gemini mode, reviews all eight fe
 ## Challenge 08 created (phone body from a reference sheet) — 1 December 2026
 - Founder showed a cropped third-party phone dimension sheet and asked for a clearer, fully dimensioned drawing like ours. The sheet does not define the whole solid, so `scripts/create_challenge_08.py` builds a generic slim phone body (no brand name or logo; not a manufacturer drawing) and marks each value's source: read from the sheet (length 156.18, thickness 5.64, button protrusion 0.45, flat area starts 2.58 in), derived (width 74.71 = 69.55 active area + 2 × 2.58, marked †), or design assumption (marked *: corner R12, circular front-round profile R2.58, back round R0.8, button sizes/positions, camera plateau 64 × 24 R8 × 2.0, lens ring Ø16 × 0.8). Glass, display, flush camera control and markings are not modelled.
 - Reference `outputs/reference/challenge_08/` (STEP/STL): one valid solid, bounds ±37.805 × ±78.09 × 0..8.44 (over buttons and lens), volume 67,578.272963 mm³, matching the independent analytic volume (Pappus for the edge rounds); STEP re-import agrees. Answer key `examples/benchmarks/challenge_08_expected.json`. Drawing `examples/drawings/challenge_08.png` (back view, both side views, section C-C sliced from the reference, schedule, notes) visually checked. No AI request was made. Assumed values must be replaced with real ones before this is treated as a model of any specific product.
+
+## Challenge 09 created (trigger spray bottle from a reference sheet) — 2 December 2026
+- Founder showed a third-party spray-bottle drawing and asked for a proper challenge-style version. `scripts/create_challenge_09.py` builds a generic trigger spray bottle (no brand name; not a manufacturer drawing) as one solid envelope. Sheet values used: overall height 223.41, overall length 89.80, max body width 71.56, base width 61.98, max depth 57.89, closure Ø30.97, head width 24.40, head height 36. The organic body is made exact by a station table of seven centred rounded-rectangle sections (Z 0–166) joined by straight (ruled) transitions; all other values are marked * as design assumptions (station heights/sizes/radii, neck Ø28, head length 66 and R4, nozzle Ø12 at Z 215, trigger lever corners and 8 thickness). Not hollow; threads, grip ribs, dip tube and markings omitted. Off-centre datum: X runs -54.02..35.78 about the bottle axis.
+- Reference `outputs/reference/challenge_09/` (STEP/STL): one valid solid, volume 599,049.777757 mm³. The independent analytic volume (Simpson's rule, exact for ruled segments whose section area is quadratic in Z) agrees to 4e-11 relative; STEP re-import agrees. Answer key `examples/benchmarks/challenge_09_expected.json`. Drawing `examples/drawings/challenge_09.png` visually checked and label layout fixed. No AI request was made. A smooth loft would be more bottle-like but has no analytic check, so the drawing specifies ruled transitions explicitly.
+- Revision B (same day): the founder rejected revision A because its shape did not resemble the source (dimensions may differ, shape must match). `scripts/create_challenge_09.py` now traces the source's front and side outlines (≈0.89 mm/px, scaled by its 170.40 body height and Ø30.97 closure), the trigger head, hooked lever and nozzle, rounds them to 0.5 mm and uses them as the definition: 19 rounded-rectangle stations (width, depth, centre X, corner R = 0.38 × smaller side) joined by ruled transitions, so the low bulge on the trigger side, the off-centre waist and the side-view shoulder step follow the source. Head (22 thick) and lever (9 thick) are straight-sided XZ profiles listed by corner coordinates; closure Ø31; nozzle Ø12. Grip grooves, threads and hollowness are still omitted.
+- Revision B reference: one valid solid, no self-intersection, bounds X -49.5..39.5, Y ±32.5, Z 0..220, volume 621,103.418499 mm³; independent Simpson volume agrees to 1.2e-10 relative; STEP re-import agrees. Side-by-side check `outputs/reference/challenge_09/compare_with_source.png` (source front view, new drawing, real-mesh views). Resemblance is a visual judgement for the founder; no AI request was made.
+- Revision C (same day, founder asked for the body's finer lines, cuts and curves): added three wavy grip grooves G1–G3 (2 wide × 1.2 deep, lower edge = circular arc through 3 listed points), straight waist ring W (Z 117–118.5, 0.8 deep), wrap-around label recess L (between two 3-point arcs, 0.8 deep), wavy base groove B (2 × 1.2), underside push-up P (44 × 32 R10, 2.5 deep) and 24 closure notches R (1.2 × 1.0, Z 171.5–183.5, every 15°). Groove rule: the XZ region between the edges, extended straight through Y, minus an inner body from the same stations with width/depth reduced by 2t and R by t. Checks: undetailed body equals the exact Simpson volume; push-up and rib removals equal analytic values; each groove/ring/recess is confirmed by inside/outside probe points on the finished solid; valid single solid, no self-intersection, STEP round trip agrees. Final volume 601,568.439885 mm³ (removed: G1 319.1, G2 340.3, G3 338.3, B 601.9, W 180.3, L 14,105.4, P 3,305.4, R 344.3 mm³). Drawing views are now hidden-line projections of the reference solid (tangent and station edges drawn light) plus a top view. Resemblance remains a founder judgement; no AI request was made.
+
+## Script work caps raised — 2 December 2026
+- Founder's Challenge 09 trial (Claude session 31a6e96e9a474daa911cc6b41b2de8e0, revision 2) failed with "Script instruction budget exceeded". Static count of the unchanged saved script: ~10,826 interpreter steps (limit 10,000) and 236 calls (limit 256): it builds 46 rounded sections from 20-point polylines in three loops. A diagnostic run of the AI script outside the limited worker was correctly refused by the permission classifier and not worked around; the estimate comes from reading the AST only.
+- Founder approved raising the caps: `MAX_STEPS = 50000`, `MAX_CALLS = 512` in `script_language.py`. The worker's Job Object time/memory limits, collection/AST/source/number limits and all validation tolerances are unchanged. No API cost change (limits apply to local execution only).
+- Prompt now states the new budget and per-method costs (20-point polyline section ≈215 steps/3 calls; exact rounded-rectangle section from lines + threePointArc corners ≈150 steps/11 calls, checked in the restricted interpreter against an exact volume) and prefers exact arcs when radii are given. Note: Claude's revision 2 approximates each corner with 4 straight segments, so even when it runs it will be slightly faceted versus the exact stations.
+- Tests: call-budget test now needs >512 calls; new regression test runs a script above the old limits. The founder must restart the showcase to load the change, then can Generate the same confirmed revision (no new request).
+- Follow-up (same day): Claude's repairs then produced revision 4 (exact line + threePointArc sections, ~541 calls → "call budget exceeded" at the 512 cap) and revision 6 (periodic splines through 24 points per section to save calls → the worker was stopped by its 60 s CPU / 2 GB memory Job Object limit, no worker.json). The 512 cap was too low for the exact-arc method the prompt had just recommended. Founder approved `MAX_CALLS = 1024` (steps stay 50,000; worker time/memory limits unchanged). Prompt now states 1024 calls and warns against spline-surfaced sections. Revision 4 and 6 differ only in code/plan; revision 4's script is saved at `outputs/reference/challenge_09/claude_revision4_script.txt` for the founder to paste into the script editor, save as a new revision, confirm and generate (no new request). Two of three repair attempts used in this session.
+
+## Rough-sketch benchmark and sketch measuring — 3 December 2026
+- Founder asked how to make the pipeline work for rough or partly dimensioned sketches and chose "benchmark + measuring" first. See ROUGH_SKETCHES.md.
+- `sketch_to_cad/hlr_views.py`: hidden-line orthographic projections of a solid. `scripts/make_rough_drawings.py`: 21 benchmark drawings (challenges 03–09 × partial / overall / sketch levels) generated from the reference CAD, plus `examples/benchmarks/rough_manifest.json` with true scale, view boxes and dimension pixel ends.
+- `sketch_to_cad/reference_score.py` + `scripts/score_against_reference.py`: size error, volume ratio, extra/missing volume and IoU, raw and after bounding-box-centre alignment. Challenge 06 AI export re-scored: IoU 1.0000.
+- `sketch_to_cad/sketch_measure.py`: scale from one known dimension; per-view silhouette measured to stroke centres, ignoring ink that crosses the view box (with 1-px hairlines stripped only from such ink). `scripts/eval_measurement.py` result: exact clicks give overall sizes within ±0.4 mm on clean levels and ±1.1 mm on sketches, median width error 0.0–0.3 mm, 82–100 % of stations within 1 mm; 3-px click errors cost up to ~1.75 % scale (about 1–4 mm). Earlier versions of the measuring rules were wrong (counted extension lines, dropped protruding features, broke thin outlines) and were fixed against this evaluation.
+- Tests: tests/test_sketch_measure.py (5) and tests/test_reference_score.py (3). No AI request was made. Next (needs approval for paid requests): run the AI on the rough benchmark for a baseline, then add measuring to the app and feed it to the AI.
+- Claude baseline on rough drawings (founder approved "Yes, you run it", 3 Dec 2026): `scripts/run_rough_baseline.py`, 9 paid requests (challenges 05/06/09 × partial/overall/sketch), one request each, no repairs, proposals unreviewed, scripts run only in the limited worker; 101,700 input / 66,775 output tokens. Built 6, failed 2 (06-partial own section check; 09-overall 0.09 mm loft overshoot), blocked 1 (06-sketch asked 5 questions with null height/depth). Aligned IoU as built: 05 0.351/0.994/0.352, 06-overall 0.763, 09 0.876 (partial) / 0.537 (sketch); allowing mirror/X-Y swap: 05 0.994 at all three levels, 09-sketch 0.883. Main losses: view-orientation convention (prompt's mouse rule "front at +Y" vs FRONT view drawn from −Y) and hidden internal features (06 bores) filled solid. Details in ROUGH_SKETCHES.md.
+- Orientation rule fixed in the scripting prompt (founder approved, 3 Dec 2026): case 1, labelled orthographic views follow drafting directions (FRONT seen from −Y with +X right/+Z up, TOP from +Z with +Y up, RIGHT SIDE from +X, LEFT SIDE from −X; explicit directions on a drawing override; never mirror, rotate or swap X/Y; plan must name the features that fix +X/+Y). Case 2, unlabelled concept images keep the forward-end-at-+Y rule. The script_axes assumption text matches. Tests updated; full suite 447 passed. The effect is not yet measured: re-running the 9 rough drawings is paid and needs founder approval. Claude repairs reuse the same prompt; Gemini's structured v2 grammar is unchanged.
+- Re-run after the orientation fix (founder approved, 3 Dec 2026; `run_rough_baseline.py v2`, 9 paid requests, 105,345 input / 57,390 output tokens): built 8/9 (was 6/9). As-built aligned IoU: 05 1.000 / 0.995 / 0.995 (was 0.351 / 0.994 / 0.352), 06 0.959 / 0.711 / 0.817 (was failed / 0.763 / blocked), 09 0.886 / failed / 0.883 (was 0.876 / failed / 0.537). As-built IoU now equals the mirror/swap-tolerant IoU everywhere. Remaining losses: hidden internals (06 overall +41 % volume), 09 overall failed the STL two-manifold check (not yet diagnosed). Single runs; variance unmeasured.
+- Measuring step added to the browser app (founder chose "Yes, add measuring", 3 Dec 2026; no AI request made). For Gemini/Claude scripting modes the source panel offers *Open measuring tool*: the user clicks the two ends of one known size (snaps level/upright, ×4 magnifier), types its value, and drags a box around each view (Front / Right side / Left side / Top). `/api/measure` measures locally and shows overall sizes, warning when the known size is under 300 px. On Analyze, the browser sends only the clicks; the server validates them (`MeasureRequest`: strict, extra fields refused, boxes ≥ 20 px, unique views, positive size) and re-measures the exact uploaded bytes before any AI request, then appends a "scaled from sketch" block (known size exact, printed dimensions win, outer silhouettes only, view names fix the drafting directions, 19-height station tables) to the scripting prompt. Without measurements the prompt is byte-for-byte unchanged. The review lists the step under Evidence (new source `sketch_measurement`), and `sketch_measurement.json` is saved in the session folder. Bad measuring input stops before any request. Not used by the v2 structured Gemini mode or by repairs.
+- Checks: `tests/test_measure_app.py` (14 tests, simulated Claude client: endpoint accuracy on the 05 sketch, refusals, prompt and evidence content, no request on bad input). Browser QA on port 8770 with the sample drawing: the 100 × 60 outline measured as 99.9 × 59.8 mm; Analyze's form carried the clicks (the network call was intercepted in the page, server log shows only `/api/measure`); the panel appears only for scripting modes. A layout shift of the help text that moved the canvas mid-drag was found and fixed. `run_rough_baseline.py <name> --measure` can now repeat the paid baseline with simulated careful clicks; not run (needs approval).
+- Paid baseline with measurements (founder approved "Yes, run it", 3 Dec 2026; `run_rough_baseline.py measured --measure`, 9 requests, 119,682 input / 63,805 output tokens). Built 7/9 (v2 8/9), all built models with exact overall size. Aligned IoU vs v2: 05 0.958/0.968/0.953 (was 1.000/0.995/0.995), 06 0.979/0.801/0.749 (was 0.959/0.711/0.817), 09 partial and sketch failed on 0.18-0.2 mm smooth-loft overshoot, 09 overall built ≈0.84 (was failed). Not an overall improvement: the prompt wording led Claude to pixel-scale internal features (odd values) instead of round design values, and to loft smoothly through measured stations. Suggested prompt change recorded in ROUGH_SKETCHES.md; not made. Single runs.
+- Scorer bug found and fixed: OCC booleans failed silently on 09 overall and reported IoU 0.000. `reference_score.py` now cross-checks cuts vs direct intersection and box overlap, and falls back to a 4000-point sampled IoU with `boolean_ok: false`; runner/CLI print it. Re-scored all saved exports of the three runs: other scores unchanged. Test added (tests/test_reference_score.py, 4 tests pass).
+- Measurement prompt reworded (founder approved "Yes, adjust prompt", 3 Dec 2026; no AI request): outer silhouette/overall size only; snap to round design values within the stated error (max(1 mm, 3 px × scale)); no tenths in the model; inner features not measured and not to be labelled "scaled from sketch"; stations guide a few rounded sections with exact arcs/lines or a ruled loft inside the declared size. Prompt without measurements unchanged. Measure/Claude/sketch tests: 39 passed. Effect unmeasured until another approved paid run (`run_rough_baseline.py measured2 --measure`).
+- Re-run with the reworded measurement prompt (founder approved "Yes, re-run", 3 Dec 2026; `run_rough_baseline.py measured2 --measure`, 9 paid requests, 123,291 input / 58,990 output tokens): built 9/9 for the first time; aligned IoU 05 0.994/0.994/0.950, 06 0.956/0.820/0.748, 09 0.865/0.914/0.847; mean (failed = 0) 0.899 vs 0.805 without measurements and 0.694 with the first wording. All booleans cross-checked OK. Gain is mainly reliability (no envelope overshoots); per-drawing quality close to v2, 06 sketch still too solid. Single runs.
+
+## Gemini removed from the prototype — 7 December 2026
+- Founder decision: "we'll remove the gemini modeling entirely from the prototype". The prior work (rough-sketch benchmark, measuring, challenge 09, limits) was first committed separately as 1a5b2c7 (founder chose "commit first"), so this removal is its own change.
+- Deleted: `gemini_provider.py`, `gemini_script_provider.py`, `gemini_repair.py`, `gemini_check.py`, `gemini_probe.py`, `scripts/configure_gemini.py`, the `google-genai` dependency (`uv lock`: removals only), the Gemini UI options and Gemini key status. Provider-neutral code moved to `ai_common.py`, `script_prompt.py` and `ai_repair.py`; `normalize_script_response` now defaults to the Claude prefix/evidence source.
+- The app offers Claude CAD scripting (default), the two mock modes and the mouse loft proposal. The server refuses `gemini`/`gemini_script` modes; measurements are accepted only with Claude.
+- Saved Gemini sessions (founder chose "keep them viewable"): untouched on disk, open via `?session=`, labelled "REMOVED PROVIDER, NO AI REPAIR", still confirm and build; AI repair is refused before any work or request. The `gemini_vision` evidence source stays so they load.
+- Tests: Gemini-only adapter tests deleted (v2 structured Gemini schema/errors, Gemini client construction, Gemini-3 thinking level); repair-loop tests moved to `tests/test_ai_repair.py` with a simulated Anthropic client; showcase tests moved to `tests/test_showcase.py`, plus new checks that Gemini modes are refused and absent from the UI, and that non-Claude sessions cannot be AI-repaired. The `.venv` still contains the now-unused google packages until `uv sync` is run.
+- Checks: full suite 444 passed (was 462: Gemini-only tests removed, new refusal tests added); the worker-environment test now also asserts `ANTHROPIC_API_KEY` is never passed to the CAD worker (passed). Browser check on port 8770 (no AI request): only Claude and mock modes offered, consent names Anthropic; a saved Gemini script session and a v2 Gemini session reopen labelled "REMOVED PROVIDER" with no repair panel; a Claude session still shows "Ask Claude to repair"; no console errors. Not committed.
+
+## Smooth product shapes and Challenge 10 earbud — 7 December 2026
+- Founder chose "Yes, freeform shapes" after the earbud test (session f9fd1cc2) gave a banded vase-on-a-stick. Root causes found in the saved session: 531×376 px image; the sheet never defines the head's 3D form; revision 3's own section table exceeded the declared width (centre 1.0 + semi-axis 6.4 = 7.4 > 6.65), and the repair misattributed it to smooth-loft overshoot and switched to a ruled loft (the visible bands).
+- Prompt: SMOOTH PRODUCT SHAPES block (details and measurements in AI_CAD_SCRIPTING.md). Size-check error message now points at section extents first.
+- Worker: size-scaled STL mesh tolerance (0.01 mm, finer for small parts, never coarser) and removal of exactly collapsed triangles (the existing approved rule). STL checks unchanged.
+- Challenge 10: generic earbud drawing `examples/drawings/challenge_10.png`, answer key `examples/benchmarks/challenge_10_expected.json`, reference `outputs/reference/challenge_10/` (bounds X -12.10..6.57, Y ±7.905, Z 0..35.23; volume 2,535.012 mm³ CAD-derived; nine feature probes pass).
+- Full suite: 447 passed. No AI request made. Effect on Claude is unmeasured; running Challenge 10 (and the founder's earbud sheet at full resolution) needs paid requests.
+- Challenge 10 live run (founder approved, 1 paid Claude request, 12,809/6,097 tokens): built first time, exact match to the reference (size error 0, volume ratio 1.000, IoU 1.0000), using the smooth-shape guidance. Fully defined drawing only; inferring undefined freeform shapes remains unproven. Output in outputs/challenge_runs/challenge_10_v1/.
+- Challenge 10 REV B (same day): the founder rejected REV A ("it doesn't even resemble an airpod. I asked you to generate with the diagram i gave"). My mistake: REV A was my own tilted-egg design, not derived from their sheet. REV B is traced from the sheet's main (speaker-side) view at ~2.5 px/mm and rounded: head 13 × 18 (ellipsoid, depth 15 estimated), stem stadium 8 × 5 with centre 9 right of the head centre, 21 from the head bottom to the stem bottom, straight outer stem side 25, R1.5 bottom edges, a smooth swept loft carrying the head's outer edge into the stem (traced right-edge curve), a flat speaker face at 65° with a 4 × 5.4 oval mesh pocket and a 2 × 3.2 vent, and a 1.2-wide side strip on the stem. Omitted: 0.5 mm shell, mesh holes, rear slot, bottom grille. Reference: one valid solid, no self-intersection, STEP round trip, 12 feature probes pass; bounds X -6.65..13.57, Y -6.96..7.97, Z 0..38.80; volume 3,254.314 mm³ CAD-derived. Generic part name; shape and sizes from the founder's sheet; our own drawing layout. REV A's live result (exact match) applies to REV A only; REV B has not been run with Claude.
+- Challenge 10 REV B live run (founder approved "Yes, run REV B", then "Yes, retry"): attempt 1 failed with a network error after 70 s (no reply; billing unknown; record kept as record_attempt1_network_error.json). Attempt 2: Claude Opus 5.5, 12,809 input / 15,481 output tokens, 140 s. Its script rebuilt the drawing faithfully (sweep, underside, stem, 65° face, both pockets cut from 1 mm outside, strip) and ran in the limited worker in about 6 s, but the export was refused: "Script STEP volume differs from original worker CAD". Diagnosis (same limited worker, unchanged script): in-memory volume 3,254.52 vs STEP 3,254.52, relative difference 1.09e-8 (abs 3.5e-5 mm³) against the check's 1e-8 relative / 1e-5 mm³. Re-reading STEP again agrees to 1e-10, finer volume integration does not change it, and the hand-built REV B reference shows the same 1.27e-8 gap, so this class of fused smooth lofts always trips the check. Scored against the reference anyway: size error 0, volume ratio 1.00006, IoU 0.99994. Not changed: loosening that tolerance needs a founder decision. (A first diagnosis attempt reported "worker stopped" only because I passed the worker a relative folder path; with an absolute path it runs normally.)
+- Founder approved "Yes, allow 0.0001%": `FIRST_STEP_SAVE_REL_TOL = 1e-6` for the worker-CAD-vs-first-STEP volume comparison only; the STEP round trip keeps 1e-8 / 1e-5 mm³. Claude's REV B proposal re-exported through the normal app path with no new request: all checks pass, closed STL (mesh tolerance 0.0046 mm); against the reference size error 0, volume ratio 1.00006, IoU 0.99994. New test builds a fused smooth-loft earbud through the real worker.
+
+## Challenge 11: earbud traced from the manufacturer's public spec illustration — 7 December 2026
+- Founder: "this no way resembles to an actual airpod use a tool to get actual drawing for an airpods pro 3 from the internet and then make a diagram which exactly resembles to and show me".
+- Sources (viewed in the browser pane; no file downloaded): the manufacturer's public technical-specifications page (each earbud 30.9 H × 19.2 W × 27.0 D mm, 5.55 g) and its front-view "width/height" illustration (534 × 332 px, brackets labelled 19.2 and 30.9). The outline was read from the illustration's pixels row by row in the page. The illustration is not to one scale (10.99 px/mm across vs 9.32 px/mm down; no rotation reconciles it), so the front view is the outline scaled to its own labelled brackets. No manufacturer side view exists: the body depth (18), nozzle (R3.4) and ear tip (spheroid R5.5 × 4.5, axis 21° toward +X) are estimated so the depth is the official 27.0.
+- `scripts/create_challenge_11.py`: body + angled stem as one smooth loft of 26 traced horizontal sections, ear tip and nozzle fused, outer vent pocket, sensor strip slot following the stem surface, microphone hole. Reference: one valid solid, no self-intersection, STEP round trip within 1e-6, nine feature probes, size 19.20 × 27.01 × 30.90 mm; volume 3,414.09 mm³ (CAD-derived). `outputs/reference/challenge_11/overlay_front.png` overlays the traced outline on the CAD front view. A revolved spheroid tip read back from STEP with almost no volume; the tip is a smooth loft of circles instead.
+- Generic part name and our own drawing, no logo. No AI request made; Claude has not been run on Challenge 11.
+
+## Section check fix — 8 December 2026
+- Founder session 3d5e16e8 (Claude, revisions 2 and 4 confirmed) failed every build with "Reviewed section dimensions at Y=0.0 do not match (0.1 mm tolerance)". Cause: `validate_script_shape` measured a section's height from Z=0 (a mouse assumption). The earbud head slice at Y=0 is the right size (17.2 × 17.2) but spans Z 11.0–28.2, so it could never pass, and repairs cannot change confirmed checks.
+- Founder chose "Fix the check": height_mm is now the slice's own Z extent (top minus bottom); width is still checked as X extents about center_x_mm; tolerance unchanged (0.1 mm). Error message now prints the actual slice extents. Prompt states what width/height mean. Mouse sections start at Z 0, so their result is unchanged.
+- Revision 4 re-run in the limited worker with its confirmed checks unchanged (no AI request): passes, section 17.2 × 17.2, X symmetry verified. The founder needs to restart the showcase and click Generate CAD on revision 4. New test: raised slice passes, wrong height still fails.
+
+## Earbud sheet re-dimensioned and re-analysed — 8 December 2026
+- Founder approved a third repair on session 3d5e16e8 (revision 4). Claude replied (19,800 in / 9,146 out tokens) but the proposal was rejected because my feedback text asked for a 17.8 mm head width while the confirmed width was 17.2 mm. Nothing applied; the session is now at 3/3 repairs. Lesson: repair feedback must not contradict confirmed overall dimensions.
+- Founder chose "add dimensions first". `outputs/earbud_sheet/earbud_dimensioned.png` is the founder's sheet with five added dimensions scaled from the views (28.2 = 276 px and 17.6 = 172 px, both about 9.78 px/mm): overall height 30.9, head front face to stem back 20.1, stem depth 6.9, head width 17.4, stem width 6.3. A note on the sheet says they are scaled. Finding: the existing 28.2 runs to the rear shoulder, not the head top; the earlier session read it as the head top.
+- Fresh Claude analysis (founder approved; first attempt failed with a network error, billing unknown; retry approved): session a6e4e942bc7c4213b17d6cfa301e3e40, revision 1, 69.7 s. Proposal: 8-station smooth XZ-ellipse head loft (17.4 wide, top Z 30.9, underside about Z 14.7) fused to a 6.3 × 6.9 elliptic stem prism to Z 26 with filleted ends; nozzle, vents and grooves omitted. Three open questions (Q1 nozzle in 20.1, Q2 pockets later, Q3 view orientation) block confirmation. Unconfirmed; not generated.
+- Session a6e4e942 revision 1 was generated by the founder and rejected ("it created a blob"): front-to-back ellipse loft with flat end caps plus a separate straight stem. Repair there is blocked in practice: its confirmed section checks (Y -7.5 h 13.0, Y -4.95 h 15.6, Y -2.4 h 16.2) disagree with the sheet's side view (about 15.0, 16.2, 15.3), and repairs cannot change confirmed checks. The app's sketch measurer returns unusable widths on this hatched sheet (tested locally, no AI request).
+- Founder approved an outline table: `outputs/earbud_sheet/earbud_outline_table.png` adds per-millimetre Z rows (Y front, Y rear from the side view; X half-width from the rear view; outer silhouette, nozzle excluded) scaled at 9.78 px/mm. Rows Z 20-22 front set to -10.05 because the nozzle hides the face; values capped at the 20.1/17.4 envelope.
+- Fresh analysis: first attempt network error after 22 s (billing unknown); approved retry succeeded in 96 s. Session 74bb258b5dd341fc9d15740303fdfc3e revision 1: head = smooth loft of 19 horizontal ellipses from the table (Z 14.4-30.9), stem = smooth loft of 10 horizontal ellipses (Z 0-16), fused; no section checks; nozzle omitted. Two open questions (add nozzle? flat underside at Z 14.4?). Unconfirmed; not executed.
+- Session 74bb258b revision 1 generated by the founder: side outline matches the sheet, but flat head underside at Z 14.4 and a crease at Z 15-17. Measured the underside curves from the sheet (side view lowest head Z along Y; rear view lowest head Z at |X|) and sent them as repair feedback (founder approved; repair 1 of 3, 89.6 s). Revision 3: head loft starts from a small cap at the bulb's lowest point (Z 14.5, Y about -6) with underside stations to Z 17.2, then the table rows; the stem flares into a proposed concave fillet (Z 15.3-18.6). One open question (fillet tightness). Unconfirmed; not executed. Possible risk: the head's rear span jumps from Y 0 (Z 17.2) to Y 9.9 (Z 18), which may leave a small lip at the rear sides.
+- Founder asked me to answer/confirm/generate for them ("do it for me"). Revision 4 (Q3 answered, confirmed): build failed, surface fold near Y=-10 (head rear jumped Y 0 -> 9.9 between Z 17.2 and 18). Repair 2 of 3 (founder approved) gave revision 5 with gradual transition stations; confirmed and generated: export refused, X bounds ±8.774 vs ±8.7 (0.05 mm tolerance). Diagnostic preview of the confirmed revision 5 (same interpreter, bounds check skipped, not an export): valid, no self-intersection, volume 3,373.7 mm³, but thin fins at Z about 17 on both sides and a flat flap at the rear underside, plus banding. Saved as outputs/earbud_sheet/rev5_diagnostic_preview.png. One repair left in session 74bb258b.
+- Repair 3 of 3 (founder approved, "new strategy", 153.6 s): revision 6 = head loft of 18 horizontal ellipses from a moderate bottom section at Z 15 with even 1 mm spacing and gradual centre moves; stem loft to Z 20 ending inside the head; Z 21 single widest station at 8.68. Confirmed and generated on the founder's instruction: PASSED all checks (17.36 × 20.08 × 30.90 mm, volume 3,272.43 mm³), run c61d67144ad149fbacc52caa89f1bef3. Model views show no fins or flaps; still visible: flattish head underside in the side view, a small notch where the stem front meets the head, a band near Z 19-20, small flat caps at the head bottom (Z 15) and top. Session 74bb258b has no repairs left. Founder acceptance pending.
+- Founder: "keep refining". No AI request. Hand-authored refinement of revision 6's head rows only (stem unchanged except Z19/Z20 rear 9.85/9.6): underside rows rebuilt from the sheet's measured underside curves (bulb lowest Z 14.6 near Y -6, side widths from the rear view: X half 3.2/4.5/6.0/7.0/7.85 at Z 15.2/16/17/18/19), head rear raised at Z 20 to 9.75 to remove the rear notch. Full limited-worker export passed: 17.339 × 20.072 × 30.9 mm, volume 3,337.9 mm³, STEP round trip valid, STL closed. Saved in outputs/earbud_sheet/refined_v3/. Engineering reference, not AI output; not yet applied to the founder's session.
+- Founder rejected refined_v3: "this is no where close to the actual drawing". Side-by-side (outputs/earbud_sheet/compare_sheet_vs_refined_v3.png): only the side silhouette roughly matches. The sheet's head is a round ball/egg (near-circular in the rear view), with a tilted nozzle and ear tip, and the views are pictorial views at different rotations (the two side views are not mirror images), so the earbud is not X-symmetric. The model is a boxy dome on a stick with no nozzle. Lesson: matching two outlines of horizontal-ellipse lofts does not reproduce an organic 3D form; stop iterating this method.
+
+## Drawing-fidelity experiment — 8 December 2026
+- Founder: primary objective is an exact match to the drawing (recorded in AGENTS.md); run this separately without changing the app. New isolated folder `experiments/drawing_fidelity/` (fidelity.py, earbud_views.json, test_fidelity.py, README). It only reads app helpers. Self-test passes (1 test).
+- Baseline on the earbud sheet (views A/B/C/D, best-fit aligned, outline only), IoU and p95 deviation:
+  - Claude revision 6 (session 74bb258b): A 0.864 / 2.66 mm, B 0.914 / 2.27, C 0.917 / 1.01, D 0.912 / 2.28.
+  - Hand refined_v3: A 0.876 / 2.61, B 0.944 / 1.74, C 0.926 / 0.72, D 0.943 / 1.74.
+  - Sheet tolerance is ±0.2 mm, so neither is close. Main misses: no nozzle; head too narrow low down (front/rear views); underside wrong near the stem (side views). Overlays in outputs/fidelity/.
+- Founder: "do the entire thing and show me a satisfactory result". Checked view consistency first: side views B and mirrored D agree (p95 0.2 mm), so they are true orthographic; front view A is polluted by dimension leaders, so the rear view C is used for X. New `experiments/drawing_fidelity/silhouette_build.py` (no AI): reads B and C outlines every 0.5 mm, turns each height into an ellipse touching all four extents (no forced symmetry), splits head and stem where the side view splits, grows the head rear gradually above the arch, adds the off-centre nozzle (X -4.45, Z 20.2, tip Y -12.47, measured from views A and B), trims the stem bottom flat at Z 0. Loft folds were found by bisection: long smooth lofts through many near-equal sections fold, so rows above Z 17.5 use 1 mm spacing; sliver end caps replaced by gentle caps. `run_model.py` runs a script through the app's restricted interpreter, renders and scores it.
+- Result silhouette_v3 (outputs/fidelity/silhouette_v3/): B IoU 0.986, p95 0.20 mm, max 0.41; C 0.992 / 0.10 / 0.32; D 0.984 / 0.20 / 0.65. Full app export path passed (one valid solid 17.439 × 22.594 × 30.92 mm, 3,370.5 mm³, STEP round trip, closed STL). Not modelled: vents, sensor ovals, grooves, mesh, stem grille, stepped nozzle tip, ear tip (iso only), head-stem fillet; inner drawing lines not compared. No AI request made.
+- v4: stem straight part thinned to 2 mm stations (many near-identical sections rippled). v5 = v4 + experiment-only 0.6 mm fillet on the head/stem junction edges (the app's restricted script language cannot select these edges yet). v5 scores: B IoU 0.986, p95 0.20, max 0.37 mm; C 0.992 / 0.10 / 0.32; D 0.984 / 0.23 / 0.65. One valid solid, no self-intersection, 3,371.8 mm³, STEP written (outputs/fidelity/silhouette_v5/model.step). The v3 script (no fillet) also passed the app's full export path. compare.png shows sheet vs model vs overlay.
+- Surface details (founder: "add the surface details first"), experiment-only `surface_features.py` applied after the junction fillet: nozzle resized to the drawn Ø5.7 (dimension beats scaling) with a Ø4.2 × 0.8 mesh recess; front vent (view A, ellipse 5.0 × 4.6 at 35°, 1.0 ring), side vent (view D, stadium 4.1 × 6.1, 1.0 ring), rear oval (view C, 4.1 × 7.6, 1.0 ring), stem sensor (view D, 2.9 × 8.5, 0.5 ring), top slot (2.3 × 4.1), two nozzle side slots (1.0 × 2.3), stem-bottom slot (3.8 × 1.2). Positions/sizes measured at 9.78 px/mm in each feature's face-on view; depths are assumptions (ring 0.2, opening 0.5; flush panels 0.1-0.3). Recess = surface skin along the view direction inside the outline; OCC booleans silently produced near-empty results when the prism walls coincided, fixed by clipping the shifted copy with a 0.3 mm larger prism; every cut must remove material or it is reported as FAILED. silhouette_v6: all 9 features cut, one valid solid, STEP re-imports valid; B IoU 0.984 p95 0.20, C 0.986 / 0.20, D 0.981 / 0.29 mm. `shaded_edges.py` renders shaded views with visible CAD edges next to the sheet views (outputs/fidelity/silhouette_v6/sheet_vs_model.png). Not modelled: head parting line, stem band lines (Z about 2.6 and 7.6), ear-tip seal ring (note 2); loft seam edges are visible in edge renders.
+- Grooves (founder: "make them shallow grooves"): stem bands at Z 3.07 and 7.06 (same height in all four views) and the head parting line, traced in views B and D and fitted as the plane Y = -4.80 + 0.115 z + 0.036 x. Each groove is 0.3 wide × 0.15 deep (assumptions): a thin slab minus an inward copy of the loft (semi-axes reduced by the depth, end caps moved in so no faces coincide). silhouette_v7: all 12 cuts succeed, one valid solid, 3,314.1 mm³, STEP re-imports valid; outline scores unchanged (B 0.984 / 0.20, C 0.986 / 0.20, D 0.981 / 0.29 mm). outputs/fidelity/silhouette_v7/sheet_vs_model.png.
+- Founder: "general shape right but still not perfect". New `edge_overlay.py` draws the model's drafting edges (seams and tangent joins hidden by `drafting_edges.py`) on the sheet views at sheet scale. Finding: the sheet's hatched region edge (Y about +2.7 in both side views) and its ~10 mm wide circle in the rear view mean the head is a front BULB plus a narrower back RIDGE (the stem sweeping up the back); one wide oval per height cannot make that line. The underside view's teardrop confirms it.
+- `silhouette_build2.py`: bulb sections pass through the traced ridge edge (Y_b(z), ±w(z)); stem and ridge are ONE loft (no join line); bulb takes the outline back over near the top. Fixes along the way: ridge must start inside the stem (no ledge), loft end rings rounded at the top (a second ring under the bulb broke the parting-line boolean, so it is off), grooves are cut before the recesses, groove cutters are clipped to the body first, nozzle slot -X nudged 0.15 mm (its boolean failed).
+- v11 (outputs/fidelity/v11/): all 12 detail cuts succeed, one valid solid, 3,123.9 mm³, STEP re-imports valid; B IoU 0.984 / p95 0.20, C 0.985 / 0.20, D 0.980 / 0.31 mm. Junction fillet now skipped (kernel refused; with the merged stem/ridge it is no longer needed). Still visible vs sheet: small keel at the bulb's lowest point, slight dent where bulb and ridge meet at the top, nozzle base rings (view A) not modelled, faint horizontal waviness on the head from the 1 mm loft stations.
+- Founder: v11 "worse than the previous one, why are the surfaces wavy". Cause: every loft section came straight from pixel measurements (1 px = 0.1 mm jitter) and the loft passes exactly through each; the bulb's rear was computed from two noisy inputs per height; the ridge edge/width used straight-segment interpolation (a kink at each traced point). Fix (v12): `fair()` replaces each section column with a smoothing spline (noise 0.08 mm) before thinning, and the traced ridge curves use PCHIP (smooth) interpolation. v12: stem and ridge visibly smooth, all 12 detail cuts succeed, one valid solid, STEP valid; B IoU 0.979 / p95 0.23, C 0.981 / 0.20, D 0.976 mm (scores slightly lower than v11 because fairing trades pixel-exactness for smoothness). outputs/fidelity/v12/waviness_compare.png compares v7, v11 and v12.
+- Founder: v12 "still its wavey". Measured on the CAD surface itself (`waviness.py`: rays at 0.05 mm steps, residual from a 3 mm moving cubic fit): head/stem ripple only 1-3 µm in v12, so most "waves" in my images were flat-shaded triangles in my own renderer. Switched to VTK smooth-shaded renders (`vtk_render.py`, VTK 9.6.2 already installed). In smooth renders the real visible problems were v7's stem bumps and, in v11-v13, the valleys where the separate bulb and ridge bodies meet (a 1.5 mm crease fillet, v13, softened but did not remove them).
+- v14 (`silhouette_build_faired.py`): v7 construction (one oval per height, cleanest head) + smoothing-spline fairing of every measured curve (stem bumps gone) + the hatched-ridge edge as a 0.3 × 0.15 groove on both sides (`apply_ridge_line`) instead of a separate body. All cuts succeed, one valid solid, Z 0-30.947, 3,323.6 mm³; B IoU 0.978 / p95 0.23, C 0.980 / 0.20, D 0.975 / 0.31 mm; surface ripple 0.6-2.6 µm (head), 0.0 µm (stem). outputs/fidelity/v14/vtk_v7_vs_v14.png and vtk_sheet_vs_model.png.
+- Nozzle base rings (founder: "add the nozzle base rings"). View A shows rings of about Ø6.0, 6.9, 7.8 and 9.3 (outer ring centre X -3.99, Z 20.35); view D shows the nozzle seated where it meets the head. First try (v15, flat Ø9.3 seat cut/filled into the head) looked like a blocky boss and was dropped. v16 (`apply_nozzle_rings`): nozzle Ø6.0 with a 0.45 rounded base (the ~6.9 ring) and two 0.3 × 0.15 ring grooves at Ø7.8 and Ø9.3 on the head (the Ø9.3 ring runs off the head's edge on the -X side, as it touches the head outline on the sheet). All cuts succeed; one valid solid, 3,335.9 mm³, STEP valid; B IoU 0.979 / p95 0.20, C 0.980 / 0.20, D 0.976 / 0.31 mm. outputs/fidelity/v16/vtk_sheet_vs_model.png.
+- Bump under the head (founder: "fix the bump under the head"). It was the head loft's small flat bottom cap (Z 14.6), tapering like a cone to a knob. A 1.2 mm rim round alone did not remove it (and the junction fillet had been taking those rim edges at 0.6; the round now runs before it). v18: the cap is replaced by three dome rings on a quarter-ellipse from the Z 15.0 section down to the drawn lowest point (Z 14.55), plus a 0.8 mm round of the remaining small cap. One valid solid, STEP valid, all cuts succeed; B IoU 0.979 / p95 0.20, C 0.980 / 0.20, D 0.976 / 0.31 mm. Note: the sheet's side views also have a lowest point under the bulb near Y -6 (Z 14.5); v18 keeps that, now rounded. outputs/fidelity/v18/underside_v16_vs_v18.png.
+- Founder: "bump is still there, and where the stem connects with the upper body it is a continuous piece". v19: the stem/head intersection loop (found as edges lying on both bodies, `joint_edges`) is blended with a 3.0 mm fillet instead of 0.6 mm, so the stem flows into the head. One valid solid; B IoU 0.975 / p95 0.31, C 0.980 / 0.20, D 0.971 / 0.41 mm (the blend fills the arch corner slightly beyond the drawn line). The lowest point under the bulb (side views Z 14.5 at Y about -6; rear view shows the bulb bottom narrow and offset to -X) is still present because the sheet's outlines put it there; asked the founder to confirm which spot they mean (outputs/fidelity/v19/underside_question.png).
+- Founder: "yes, flatten the circled spot. there is no bump there" (overrides the dip read from the sheet's side views). v20: head bulb ends at its Z 16.0 section with a 0.4 mm-deep dome (lowest point Z 15.64) plus 0.8 mm rim round; 3 mm stem/head blend kept. Side vent shortened to Z 16.3-21.65 (its measured lower end at 15.5 now hung below the raised underside and folded the surface). One valid solid, 3,328.8 mm³, STEP valid, all cuts succeed; B IoU 0.968 / p95 0.60, C 0.979 / 0.20, D 0.964 / 0.61 mm (side-view drop is the intentionally removed dip). outputs/fidelity/v20/underside_v19_vs_v20.png.
+- Founder: "make the flat patch more rounded". v21: underside dome now starts higher and deeper (from the Z 16.5 section, 0.8 mm deep, rings at scale 0.5 and 0.8; a 17.0/1.2 dome built but the kernel then refused the 3 mm stem/head blend). Side vent lower end raised to Z 16.8 (16.3 folded the surface). One valid solid, 3,316.9 mm³, STEP valid, all cuts succeed; B IoU 0.963 / p95 0.65, C 0.977 / 0.20, D 0.959 / 0.72 mm. outputs/fidelity/v21/underside_v20_vs_v21.png.
+- Founder: "close it to a point instead of a flat cap". Tried a true single-point loft end (OCC ThruSections with a vertex): the head alone built, but every later boolean (vents, grooves, blend) then failed and left broken faces; a separate short pointed cap fused at Z 17.5 also broke the blend. Working v22: the single head loft ends in a tiny tip ring (scale 0.15, about 0.5 × 0.9 mm, at Z 15.72) with one helper ring (scale 0.3 at Z 15.75) under the Z 16.5 / 0.8 mm dome (scales 0.1 and 0.2 folded the loft). No flat cap or cap rim remains. 3 mm stem/head blend kept, all cuts succeed, one valid solid, 3,321.0 mm³, STEP valid; B IoU 0.964 / p95 0.65, C 0.978 / 0.20, D 0.960 / 0.69 mm. outputs/fidelity/v22/underside_v21_vs_v22.png.
+- Handover: `experiments/drawing_fidelity/PROJECT_BRIEF.md` summarises the drawing-fidelity experiment (objective, rules, files, v22 status, lessons, next steps toward complex models) for a new chat.
+
+## Drawing-fidelity score moved into the app and repair loop — 9 December 2026
+- Founder approved step 1 of the rough-sketch plan. No AI request was made; no founder session was confirmed, generated or repaired.
+- New `sketch_to_cad/fidelity.py` (scoring code moved from `experiments/drawing_fidelity/fidelity.py`, which now imports it). For each view the user boxed in the measuring step it fills the drawn outline, renders the STL's outline from the same direction at the drawing's scale, slides it to the best overlap and reports IoU, edge deviation in mm (95 % and worst), drawn vs model overall size, and the share of area that is drawn-only / model-only, plus an overlay image (red = drawn only, blue = model only).
+- Generate (`/api/sessions/<id>/generate`): when the session has `sketch_measurement.json`, the export folder gains `drawing_fidelity.json` and `drawing_fidelity.png`; the app shows one line per view under the model and a "Drawing match overlay" link. Scoring problems are reported, never block the export. Sessions without boxed views are not scored.
+- Repair: the context now carries `generated_model.drawing_fidelity` (re-computed from the exact validated mesh) and the overlay is sent as a third image; the repair prompt explains the numbers and colours and that they never override confirmed dimensions or shape checks. Repair limit, consent and frozen-check rules are unchanged.
+- Check on the rough benchmark (local, reference CAD against its own 21 drawings, simulated careful clicks): clean levels IoU 0.974-0.998, p95 edge deviation 0.12-0.53 mm; sketch level IoU 0.944-0.993, p95 0.36-0.95 mm. A different part scored against the same drawings: IoU 0.13-0.78. Lowest correct scores are the 8.7 mm thick phone views (one pixel is a large share of the thickness).
+- Finding fixed during that check: through-holes are open in the model outline but closed in the drawn fill, which read as 12-53 mm deviation on a correct part. The app score now closes holes in the model outline too (outer outline only).
+- Limits: outer outline only (holes, bores, inner lines and depths are not checked); best-fit sliding hides a pure position offset; drawn outlines read up to a stroke width large; needs the user's view boxes, so the hatched earbud sheet (where the measurer fails) is still scored only through the experiment's hand-registered views. Experiment re-run on silhouette_v5: identical except view D IoU 0.9843 -> 0.9847 (outline fill now padded at the box edge).
+- `scipy` is now a declared dependency (it was already installed indirectly); `uv.lock` refreshed offline, which also drops the Gemini packages removed on 7 Dec. The environment itself was not re-synced.
+- Tests: 454 pass (`tests/`), including new `tests/test_fidelity.py` and an HTTP generate test in `tests/test_measure_app.py`; experiment self-test passes when run from its own folder. Not checked: the new line and link in a real browser (showing them needs a measured Claude session, which is a paid request), and whether the numbers actually improve Claude's repairs (needs approved paid runs).
+- Next (not started): step 2, about 10 real hand sketches from the founder as a benchmark; a way to box views for scoring without sending measurements to the AI.
+
+## Hand-sketch benchmark prepared — 9 December 2026
+- Founder approved step 2. No AI request was made. Waiting on the founder: no hand sketches exist yet.
+- `examples/drawings/hand/README.md`: what to draw (10 sketches of parts that have reference CAD: 5 quick freehand views, 2 messy working sketches, 3 single perspective sketches), how to photograph and name them. `examples/benchmarks/hand_manifest.json` starts empty; Claude fills in the known size and view boxes per sketch after looking at each photo (free).
+- `scripts/run_rough_baseline.py`: `--hand` runs the hand manifest into `outputs/hand_baseline[_name]`; `--list` prints the selection and what each drawing can be scored against without any request. Every built model with recorded view boxes now also gets the outline-match score and overlay. Default (rough) selection and result keys are unchanged; `--list` shows the same 9 drawings as before.
+- Not run: the changed runner past `--list` (a real run is one paid Claude request per drawing). Its new scoring call was exercised separately on saved exports from earlier runs.
+- Finding from that check (saved Claude exports of 3 Dec, no new request): pump housing 06-overall scores outline 0.991-0.996 in all three views while its volume overlap with the reference is only 0.71-0.82, because the missing bores are invisible in outer outlines. The outline score cannot stand alone; inner lines and hidden features need their own check. Bottle 09-sketch: outline 0.96-0.98 front/side but 0.85-0.88 top (p95 5-6 mm), which points at the top-view depth as the error.
+
+## Synthetic hand-style sketch set — 9 December 2026
+- Founder asked Claude to find or create the 10 sketches instead of drawing them. Created, not found: downloaded sketches would have no reference CAD and belong to other people. No AI request was made.
+- `scripts/make_hand_style_sketches.py` writes `examples/drawings/hand/synthetic_01..10.jpg` and fills `examples/benchmarks/hand_manifest.json` (written size with its click positions, a box per flat view, reference STEP). Five quick-view sketches (A), two messy pages (B), three single perspective sketches (C); parts 04, 05, 06, 07, 09, 10. They are computer-generated and labelled so in the manifest and README; they are not hand drawings.
+- Compared with the 3 Dec "sketch" level: proportions drift across each view, each view has its own scale (within 5 %) and tilt and the views do not line up, strokes overshoot / stop short / repeat, handwriting font, 1-2 sizes, and a photo finish (uneven light, grain, page rotated up to 2.2 degrees and seen at an angle, JPEG).
+- Checked locally with the app's own measuring and outline scoring, using the recorded clicks and the TRUE reference models:
+  - Measured overall sizes are off by up to about 16 % from the true part (bottle front width 103.4 vs 89; bearing block height 52.9 vs 45; pump side width 132.8 vs 120), because the sketches themselves are out of proportion and the views disagree. On the 3 Dec set the error was about 1 mm.
+  - Outline match of the true part against its own sketch: IoU 0.76-0.95, 95 % edge gap 0.6-11 mm (16 views). So on rough sketches a correct model cannot score near 1.0; "match the sketch" and "match the intended part" are different targets, and the benchmark needs the volume score against the reference as well.
+  - Scorer failure found: `synthetic_01` top view scored IoU 0.23 for the true part. A corner gap in the drawn outline is wider than the 3 px the fill bridges, so the fill leaks and only part of the view is treated as solid. Open outlines are normal in sketches; not fixed yet (belongs with stroke clean-up, step 4).
+- `--hand --list` shows all 10 with references found. Tests: `tests/test_fidelity.py` gained a manifest check (5 pass in that file). The benchmark itself has not been run: 10 paid Claude requests, needs founder approval.
+- Limit: strokes follow the true CAD edges, so no feature is missing or misplaced the way a person would draw it. Results on this set are an optimistic estimate; real hand sketches remain the better test.
+
+## Hand-style baseline run — 9 December 2026 (founder-approved paid run)
+- `scripts/run_rough_baseline.py --hand`: one Claude CAD-scripting request per synthetic sketch, no measurements sent, no repair, proposals taken as-is. 10 requests, 128,630 input / 56,813 output tokens, 37-81 s each. Results: `outputs/hand_baseline/results.json`.
+- As the app would behave: 1 of 10 built. Nine proposals were blocked before any CAD ran, because Claude left the overall sizes it could not read empty and asked 3-5 questions each (the prompt requires this). The one that built (08, pump housing 3D sketch, two sizes written plus symmetry) had exact overall size 120 x 120 x 85 but volume IoU 0.567.
+- Claude's summaries named the right features on the blocked ones (bracket: bore, four holes, two slots, two gussets; gearbox: two through-bores, bosses, flange holes, top pad), and every blocked proposal still contained a script with estimated sizes.
+- Free follow-up, evaluation only (`scripts/eval_blocked_proposals.py hand_baseline --hand`, no AI request): each blocked script was run in the normal limited worker, its own built size taken as the declared envelope, shape checks dropped, then exported and scored. `outputs/hand_baseline/estimated_eval.json`. These are unreviewed estimates, not confirmed models.
+
+| Sketch | Style, part | Built size vs reference (mm) | Volume vs ref | IoU (centre-aligned) |
+|---|---|---|---|---|
+| 01 | A, L-bracket | 100 x 82 x 69 vs 100 x 80 x 70 | 1.02 | 0.827 |
+| 02 | A, bearing block | 120 x 70 x 43 vs 120 x 70 x 45 | 1.02 | 0.792 |
+| 03 | A, pump housing | 120 x 120 x 80 vs 120 x 120 x 85 | 1.32 | 0.612 |
+| 04 | A, spray bottle | 98.2 x 65 x 220 vs 89 x 65 x 220 | 1.04 | 0.855 |
+| 05 | A, earbud | 19.6 x 14.5 x 39 vs 20.2 x 14.9 x 38.8 | 1.05 | 0.792 |
+| 06 | B, gearbox housing | 190 x 120 x 79 vs 190 x 130 x 86 | 2.45 | 0.213 |
+| 07 | B, L-bracket | 100 x 80 x 68 vs 100 x 80 x 70 | 0.98 | 0.845 |
+| 08 | C, pump housing (built in the run itself) | 120 x 120 x 85, exact | 1.09 | 0.567 |
+| 09 | C, spray bottle | failed: script did not produce one valid solid | - | - |
+| 10 | C, earbud | 20 x 17 x 39 vs 20.2 x 14.9 x 38.8 | 1.04 | 0.665 |
+
+- Reading: (1) the first loss on rough sketches is the workflow gate, not shape understanding: 9 of 10 never reach CAD. (2) When its estimates are accepted, 9 of 10 build and overall sizes land within a few mm in most cases: Claude picked round design values rather than following the sketch's distorted proportions (the measuring tool read the same sketches up to 16 % off). (3) The largest errors are hidden internals: gearbox built solid (2.45x volume, IoU 0.21), pump housing 1.09-1.32x. (4) Perspective sketches are weakest (0.57, 0.67, one failure). (5) Outline match of these models against the sketches (0.77-0.96, apart from the known top-view fill leak on 01) is about the same as the true parts scored, so on rough sketches the outline score cannot separate a good model from the right one.
+- Caveats: one run per sketch; synthetic sketches (optimistic, see above); style C has no outline score; the centre-aligned IoU is lower than the as-built IoU where the built size differs (01: 0.860 as built).
+- Open founder decisions: let rough-sketch sessions proceed on AI-estimated overall sizes that are labelled as estimates and confirmed by the user, instead of blocking on empty sizes; how to ask about hidden internals (hollow or solid, wall thickness).
+
+## Estimated sizes allowed on rough sketches — 9 December 2026
+- Founder decision after the hand-style baseline (9 of 10 blocked on empty overall sizes): let sessions proceed on AI-estimated sizes that are labelled and confirmed by the user. Recorded in AGENTS.md.
+- `script_prompt.py`: the rule "missing overall dimensions must be null with blocking questions" is replaced by an ESTIMATED SIZES block. With at least one real size on the drawing, Claude estimates the other overall dimensions as round design values, builds to them exactly, and lists each as an assumption starting "ESTIMATE:" pointing at the field; undimensioned feature sizes are handled the same way instead of as questions. Questions are kept for choices that change what the part is (hollow or solid, hidden bores, ambiguous size), at most three. No real size at all: still null plus one blocking question.
+- App: the review shows "ESTIMATED BY THE AI, NOT WRITTEN ON THE DRAWING: ..." with the estimated overall sizes, and how to change one (edit, save, repair). Confirmation still requires accepting every assumption for that exact revision; nothing else in the consent, bounds or export checks changed.
+- Tests: 456 pass. Not measured: the effect on real requests. The same 10 sketches need a new paid run (`run_rough_baseline.py --hand v2`) to see how many now build and how they score. Not checked in a browser: the new label needs a Claude session that contains estimates.
+- Known gap: estimates can be changed only by editing the size and paying for one repair request; there is no free resize.
+
+## Hand-style run v2 with the estimates rule — 9 December 2026 (founder-approved paid run)
+- `scripts/run_rough_baseline.py --hand v2` -> `outputs/hand_baseline_v2/`. Same 10 synthetic sketches, no measurements, no repair, proposals as-is. 7 requests answered (93,478 input / 34,429 output tokens, 34-70 s each). Requests for 04, 05 and 06 failed after 21.05 s each with no reply; billing unknown. Nothing was retried.
+- The provider reported those three as "did not answer within 240 seconds" although they stopped at 21 s: three identical 21 s failures in a row look like a connection that never opened, not a slow answer. The message is misleading for that case (not fixed).
+- Of the 7 answered: 0 blocked (first run: 9 of 10 blocked), 6 built and scored, 1 CAD failure (07: script did not produce one valid solid). Every proposal carried "ESTIMATE:" assumptions for the missing overall sizes (pointing at /height_mm, /depth_mm) and for feature sizes (/code), and 2-3 questions about real unknowns (hollow or solid, counterbores, which way a size reads).
+
+| Sketch | Declared size vs reference (mm) | Volume vs ref | IoU v2 (centre-aligned) | First run (same sketch) |
+|---|---|---|---|---|
+| 01 A L-bracket | 100 x 80 x 70, exact | 1.01 | 0.932 | 0.827, estimate build |
+| 02 A bearing block | 120 x 75 x 45 vs 120 x 70 x 45 | 1.08 | 0.911 | 0.792, estimate build |
+| 03 A pump housing | 120 x 120 x 82 vs 120 x 120 x 85 | 1.29 | 0.674 | 0.612, estimate build |
+| 04 A spray bottle | request failed | - | - | 0.855, estimate build |
+| 05 A earbud | request failed | - | - | 0.792, estimate build |
+| 06 B gearbox housing | request failed | - | - | 0.213, estimate build |
+| 07 B L-bracket | 100 x 80 x 70 declared; CAD failed | - | failed | 0.845, estimate build |
+| 08 C pump housing | 120 x 120 x 85, exact | 1.33 | 0.721 | 0.567, built in the run |
+| 09 C spray bottle | 89 x 85 x 220 vs 89 x 65 x 220 | 0.95 | 0.557 | CAD failed |
+| 10 C earbud | 20 x 16 x 39 vs 20.2 x 14.9 x 38.8 | 1.17 | 0.683 | 0.665, estimate build |
+
+- Reading: the gate is gone for these sketches: what previously needed the evaluation-only build now builds in the normal path, with the estimates labelled. Size estimates are close (01 and 08 exact; the largest miss is the bottle depth read from a perspective sketch, 85 vs 65). Hidden internals are still the main loss (pump housing 1.29-1.33x volume) and Claude now asks about them. One run per sketch: differences of a few hundredths, and 07 failing this time, may be run-to-run variation.
+- Not done: 04, 05, 06 have no v2 result. Retrying them is three new paid requests and needs approval (their recorded failures must be removed from `outputs/hand_baseline_v2/results.json` first, or the runner skips them).
+
+## Hand-style run v2 completed: retry of 04, 05, 06 — 9 December 2026 (founder-approved, 3 paid requests)
+- The three failed records were moved to `outputs/hand_baseline_v2/failed_requests_first_attempt.json`; the runner then ran only those sketches. All three answered (40,062 input / 20,569 output tokens, 56-85 s) and built.
+  - 04 A spray bottle: 95 x 65 x 220 declared vs 89 x 65 x 220; volume 0.96x; IoU 0.790 (first run estimate build 0.855).
+  - 05 A earbud: 20 x 15 x 39 vs 20.2 x 14.9 x 38.8; volume 1.13x; IoU 0.722 (0.792).
+  - 06 B gearbox housing: 190 x 120 x 85 vs 190 x 130 x 86; volume 2.62x; IoU 0.227 (0.213). Built solid; Claude's first question was whether it should be hollow and with what wall thickness.
+- v2 totals over the 10 sketches: 0 blocked, 9 built and scored, 1 CAD failure (07). IoU of the nine built: 0.23-0.93, mean 0.691 (0.622 counting the failure as 0). 13 requests made in total for v2 (3 without reply), answered ones 133,540 input / 54,998 output tokens.
+- First run for comparison: 1 of 10 built in the normal path (IoU 0.567); its other scores exist only through the evaluation-only build.
+- Reading: per-sketch scores moved both ways between the runs (01, 02, 03, 08, 10 up; 04, 05 down; 07 built then failed; 09 failed then built), so with one run each the estimates rule shows no clear change in shape quality. Its measured effect is that sketches now reach CAD. The lowest scores are still the parts with hidden cavities (gearbox 2.62x volume, pump housing about 1.3x) and the perspective sketches. Every v2 proposal for those cavity parts asked the hollow-or-solid question, and the baseline leaves questions unanswered, so these scores understate what a user who answers would get.
+
+## Describe-first flow for rough sketches (step 3) — 10 December 2026
+
+Founder asked to start step 3. Implemented, not yet tried with a live request.
+- `sketch_to_cad/part_description.py`: the part description format (summary; overall X/Y/Z sizes, each labelled dimensioned / scaled / estimated / unknown; solid / hollow / unsure plus wall; views with image-fraction boxes; up to 24 components with role, method, parent, sizes, relations, where drawn, confidence, notes; up to 6 questions with answers). Validation refuses unknown parents, parent loops, duplicate IDs, boxes outside the image, no main body, and hollow without a wall.
+- Request 1 (`ClaudeDescribeProvider`, `POST /api/describe`): drawing (plus measurements, if made) → description only, no code. Saved in `outputs/showcase/descriptions/<id>/description.json` with append-only revisions; request metrics are kept even when the reply is refused.
+- Review: the app draws views and components over the drawing, and the user edits names, roles, methods, parents, sizes and their sources, solid/hollow, wall, answers; adds or removes components. Saves are new revisions; stale pages are refused.
+- Request 2 (`POST /api/interpret` with `description_id`, revision and digest): uses only the stored drawing and measurements, and only the latest revision the user saw. The prompt gains a CONFIRMED PART DESCRIPTION block, and the review evidence records which revision it was built from. From there the existing review → confirm → generate → repair flow is unchanged. The session keeps `part_description.json`.
+- "Analyze drawing (CAD in one step)" is unchanged.
+- Tests: `tests/test_part_description.py` (12, simulated client). Full suite: 468 passed. Browser check with a simulated description record (deleted afterwards): overlay, edit and save to revision 2 worked; "Write CAD" was not clicked (it would be a paid request).
+- Not done: the repair loop does not yet see the description; the benchmark script has no describe-first mode; Claude's box placement accuracy is unmeasured; no live request has been made.
+
+## Describe-first benchmark run, no human review — 10 December 2026
+
+Founder approved ("Yes, run it"). `scripts/run_rough_baseline.py --hand --describe describe` -> `outputs/hand_baseline_describe/`. Same 10 synthetic sketches as v2, no measurements, no repair. Description revision 1 taken as-is: no corrections, questions unanswered. 20 requests, all answered: 237,451 input / 121,822 output tokens in total.
+
+| Sketch | Describe-first IoU | v2 IoU (one step) |
+|---|---|---|
+| 01 | 0.754 | 0.932 |
+| 02 | 0.716 | 0.911 |
+| 03 | 0.667 | 0.674 |
+| 04 | 0.800 | 0.790 |
+| 05 | CAD failed (Y bounds -9.5 vs -7.5) | 0.722 |
+| 06 | 0.217 (vol 2.65, solid) | 0.227 |
+| 07 | 0.715 | CAD failed |
+| 08 | CAD failed (own section check) | 0.721 |
+| 09 | CAD failed (own section check) | 0.557 |
+| 10 | 0.580 (vol 1.52) | 0.683 |
+
+- Built 7/10 (v2: 9/10). Mean IoU of built 0.636 (v2 0.691). On the six both built: 0.622 vs 0.703.
+- Reading: without a person correcting the description, describe-first did not help and was worse on 01, 02 and 10, at about twice the tokens. With one run each, part of the gap may be run-to-run variation; not measured. Cause of the 01/02 drop not investigated (01 declared Y 85 vs 80 in v2).
+- Descriptions were detailed (6-15 components) and asked the right questions (hollow or solid on 03, 04, 05, 06, 09, 10; bore sizes; hole patterns), but marked hollow "unsure", so the CAD stayed solid. The flow's expected gain is from the user's answers and corrections, which this benchmark does not simulate.
+
+## Gearbox (synthetic-06) with a corrected description — 10 December 2026
+
+Founder approved "Yes, try gearbox", then "Yes, resend". Reused the benchmark's paid description (no new describe request) and corrected it as a user who knows the intended design: hollow, 6 mm walls, open underside, cavity 148 x 88 to Z=72; flange 190 x 130 x 10, R15; body 160 x 100 to Z=80, R12; bearing bosses Ø52/Ø44 x 8 on both Y faces; bores Ø35/Ø28; 4 x Ø4.2 holes on both Ø52 bosses; oil boss, pad, opening, pad holes, drain boss and flange holes with their real sizes; all five questions answered; the duplicate corner-fillet item removed. Every value came from `scripts/create_challenge_07.py`, so this is a best case, not a test of what a real user would know from the sketch.
+- Attempt 1: "Could not reach Anthropic (network error)" after 0.17 s; no reply, probably not billed. Kept as `result_attempt1_network_error.json`.
+- Attempt 2: 17,135 input / 6,589 output tokens, 61 s. Script built in the limited worker and passed every export check. Against the reference: size 190 x 130 x 86 (error 0), volume ratio 1.000, IoU 1.000. Uncorrected describe-first scored 0.217 and one-step v2 0.227.
+- Reading: once the description is right, the CAD-writing request reproduced this part exactly. The weak link is the description (hollow left "unsure", sizes estimated), which is the part the user corrects. Not shown: how close a user gets without the reference, or whether this holds for free-form parts.
+- `outputs/hand_baseline_describe_corrected/synthetic-06/`.
+
+## Real hand sketches: OpenSketch downloaded — 10 December 2026
+
+Founder approved the download. `OpenSketch.zip` (950,387,337 bytes, CC0, Gryaditskaya et al., SIGGRAPH Asia 2019, https://ns.inria.fr/d3/OpenSketch/) is in `outputs/opensketch/download/` (git-ignored). Only the data archives were unpacked, with path checks, into `outputs/opensketch/data/`: 3D models (`objects/*.obj`), the orthographic views the designers were shown, 214 first-view and second-view concept sketches plus presentation drawings (PNG and stroke JSON), SVGs, camera parameters and sketch-to-model point correspondences. The sketching-task app archives (Windows/Mac programs) were not unpacked or run.
+- 12 objects: bumps, flange, hairdryer, house, mixer, mouse, potato chip, shampoo bottle, tubes, vacuum cleaner, waffle iron, wobble surface. Real designers (Professional1-6, student1-4), perspective views only, with construction lines; no dimensions.
+- Limits for our pipeline: there are no written sizes, so each test needs one known size supplied (the OBJ units are unverified), and outline scoring needs views boxed or a projection through the recorded camera. Not yet run through the app.
+
+## OpenSketch flange in the app (describe step) — 10 December 2026
+
+Founder asked to try the flange sketch in the app (`Professional2/flange/view1_concept_opaque.png`, sent through the running app's `/api/describe`).
+- Attempt 1 (paid, 4,168 in / 1,949 out, 18 s): reply rejected, "fields did not match the proposal format (root)". Cause: the description said hollow with no wall thickness, which the model refused outright. Fixed: hollow with unknown wall is now allowed in a description and only blocks the CAD request ("set the wall thickness"); location boxes naming an unlisted view are dropped instead of rejecting the reply; model-level rule failures now show their exact reason. Tests updated (72 pass in the related files).
+- Attempt 2 (founder approved "Yes, retry"; 4,189 in / 1,854 out, 17 s): accepted as description `d8968ad1ab2e4806b7dd28acce4394f7`. Claude read a revolved flanged hub: flange disc, cone/fillet shoulder, intermediate cylinder step, top neck, central bore, bolt bosses and holes (it assumed 4 at 90°), all sizes unknown, hollow with wall unknown. Its first question asks for one real size. Component boxes landed on the right parts of the sketch.
+- The reference model (`objects/flange.obj`) has 6 bolt lugs (`orth_views/flange/orth_views.png`); 4 are visible in this sketch. Awaiting founder review: add a real size, answer the questions, save, then Write CAD (second paid request).
+- Bug found and fixed while correcting: the hollow-wall rule sat in `latest()`, so it also blocked saving the correction that adds the wall. It now runs only for the CAD request (`ready_for_cad`); a test covers saving that correction.
+- Correction (founder: "you correct it and write the CAD"), revision 2 by user: scale chosen so the flange is Ø140 (the model is unitless; this is the one "known" size); every other size read from the reference model at that scale (labelled estimated): flange 10 thick, concave shoulder Ø130 at Z10 to Ø80 at Z34, step Ø78 to Z48, neck Ø56 to Z74, bore Ø37 through, 6 bosses (18 wide, top Z18) and 6 x Ø8 holes on a Ø115 circle at 60°, hollow with 10 mm walls open underneath; four questions answered.
+- Write CAD (paid): app session `490b1247e625496dbf9640a802d58644`, revision 1, no blockers, left unconfirmed for the founder. The script was built for evaluation in the limited worker (`export_script_bundle`, outside the app's confirm step) into `outputs/opensketch/flange_run/`; all export checks passed.
+- Against the reference model scaled the same way: size 140 x 140 x 74 vs 140 x 140 x 73.6; outline front IoU 0.954 (p95 2.25 mm, worst 4.5 mm), top IoU 0.997; volume 1.36x. Claude kept the flange solid outside r45 and cut the cavity only under the shoulder, while the reference is hollow under the flange too. The reference mesh has 116 open edges, so its volume is approximate. Holes and bosses inside the outline are not checked by these scores.
+
+## OpenSketch mouse in the app — 10 December 2026
+
+Founder: "try the mouse sketch next". Sketch `Professional2/mouse/view1_concept_opaque.png`.
+- Describe (paid, 4,189 in / 2,111 out, 22 s): description `c4da9ebf6adc48ae98963df05911b7ff`. Claude misread the part as a plain half-cylinder (100 x 50 x 50) with a round hole on top, and asked 5 good questions (one real size, hole or boss, solid or shell, length vs width, whether the extra arches are construction lines).
+- Correction, revision 2 by user: scale chosen so the length is 100 mm (the one known size); everything else read from the reference model (`objects/mouse.obj`) at that scale, labelled estimated: rear width 123, max height 52, tapering to 30 mm at the nose; 11 section widths x heights along Y in the notes; oval dimple 25 x 32 x 2 deep at Y=+9; solid; all questions answered. First save was refused because `relations` is limited to 240 characters; the section table went into notes (400).
+- Write CAD (paid, 10,938 in / 8,610 out, 82 s): app session `1ff2dc17cb324a799c4b875ac7cf4377`, size 123 x 100 x 52, unconfirmed, with one blocking question of its own (vertical or blended dimple walls). Plan: smooth loft through 13 half-ellipse sections (it added a nose cap and a peak station), dimple cut.
+- Evaluation build in the limited worker failed the bounds check: Z actual -5.65..52.00, expected 0..52 (the loft dips 5.65 mm below the base). No model, no score. Not repaired: a repair is a new paid request.
+- Repair 1 (founder: "Yes, repair it"; paid, 14,420 in / 5,469 out, 51 s; the first send attempt never left this computer because the local app server had stopped). Feedback gave the exact bounds error and answered the dimple question (smooth bowl, about 2 mm). Revision 2 has no blockers. Evaluation build in the limited worker now fails differently: "The surface folds or intersects itself near Y=-49 mm" (the last stations go from 97 x 41 to 123 x 16, a 2.6x height change). No model, no score. Repairs used: 1 of 3.
+- Repair 2 (founder: "Yes, repair again"; paid, 14,104 in / 4,592 out, 42 s): feedback asked for gradual loft sections plus one planar cut for the steep rear face. Revision 3 built in the limited worker and passed every export check (`outputs/opensketch/mouse_run/rev3/`). Repairs used: 2 of 3.
+- Against the reference model scaled to length 100 (nose at +Y): size 123 x 100 x 52 vs 122.7 x 100 x 52.2; side outline IoU 0.962 (p95 2.4 mm); front 0.759 and top 0.770 (p95 about 12-15 mm); volume 0.72x.
+- Cause of the low front/top scores is my correction, not the CAD step: the reference plan outline tapers almost linearly (width 30, 39, 48, 57, 67, 76, 85, 95, 104, 113, 122 mm from nose to rear, read from its top silhouette), but the section widths I typed (30 ... 51 at the middle ... 97, 123) came from a flawed reading of mesh vertex slices. Claude followed the typed widths, so the body is too narrow in the middle and flares at the rear. The heights I typed were right, which is why the side view matches.
+- Repair 3 (founder: "Yes, fix widths"; paid, 14,153 in / 6,321 out, 58 s): feedback gave the linear widths read from the reference's top silhouette and kept the heights. Claude's reply was rejected by the repair rule "the repair changed the confirmed shape checks (5 required sections became 6). Repairs must keep reviewed shape checks." The session was never confirmed (no decisions recorded), so "confirmed" in that message is wrong, and the rule blocks exactly this kind of fix: the old section checks carry the wrong widths. Not changed: whether a repair may replace earlier shape checks is a founder decision (raised in the original plan). Repairs used: 3 of 3; this session can take no more.
+- Rewrite (founder: "Yes, rewrite it"): description revision 3 by user with the linear widths read from the reference's top silhouette, heights from its side silhouette, rear drop as a planar cut, dimple as a blended bowl. Write CAD (paid, 10,914 in / 11,133 out, 110 s): new app session `91c562e4a8554f29ae52913679f63232`, size 122 x 100 x 52, unconfirmed, one blocking question of its own (a 2 mm bowl on the crown can only be about 20 mm wide: keep 2 mm or deepen to 4 mm?).
+- Real build in the limited worker refused by the bounds check: Z top 52.0919 vs 52.0000 (0.05 mm tolerance). Not loosened.
+- Evaluation-only build (envelope set to the built 52.09 mm, its own shape checks dropped; output `outputs/opensketch/mouse_run/v2_eval/`, not a valid project export): against the reference, top IoU 0.997 (p95 0.25 mm), side 0.975 (p95 1.4 mm), front 0.824 (p95 10.7 mm), volume 0.92x. Front view still differs: Claude's half-ellipse sections are rounder than the reference's flat-topped, steep-sided arches.
+
+## OpenSketch hair dryer in the app — 10 December 2026
+
+Founder: "try the hairdryer sketch next". Sketch `Professional2/hairdryer/view1_concept_opaque.png`. Reference sizes this time were read from the reference model's own silhouettes (not vertex slices), at a scale chosen so the body is 200 mm long.
+- Describe (paid, 4,189 in / 1,986 out, 21 s): description `2971c1ac4889481ca3ff85bc204fb5ae`. Claude misread it as a round-topped bar with a transverse slot; its questions (one real size, slot depth, cylinder vs block) were reasonable.
+- Correction, revision 2 by user: cylinder body Ø67 x 200 on axis Z=126.5; wedge nozzle from two planar cuts (full Ø at Y=+45 to a 9 mm tip at Y=+100); thin U-shaped strap handle (2.7 thick, 23.5 wide, centred Y=-35, arms from the body sides converging to a 27 mm flat bottom at Z=0); solid; questions answered.
+- Write CAD (paid, 10,968 in / 5,005 out, 47 s): app session `5fa29f6e71bc4df1822db099d1117d7a`, 72 x 200 x 160, no blockers, unconfirmed. Built in the limited worker for evaluation (`outputs/opensketch/hairdryer_run/`); all export checks passed, first time.
+- Against the reference at the same scale: size 72 x 200 x 160 vs 71.9 x 200 x 160; volume 1.00x (0.995); top IoU 0.995 (p95 0.25 mm), side 0.990 (p95 0.7 mm), front 0.889 (p95 1.5 mm; the front view keeps the gap inside the 2.7 mm strap handle, so small offsets cost IoU there).
+
+## OpenSketch shampoo bottle — 10 December 2026
+
+Founder: "try the shampoo bottle sketch next". Sketch `Professional2/shampoo_bottle/view1_concept_opaque.png`. Reference (scale: height 200 mm): lens-shaped horizontal sections (two arcs, R about 94, small flat ends) tapering from 120 x 60 at Z>=140 to 60 x 30.5 at the base; top cut by a cylinder (R about 105, axis along the thin direction), 200 high in the middle, 181 at the ends.
+- Describe attempt 1 (paid, 4,189 in / 1,322 out, 13 s): reply rejected, `components/0/relations` longer than the 240-character limit. Limits raised (relations 600, notes 800, summary 1200, question 600, answer 800, names 80/120) and the prompt now asks for relations under about 300 and notes under about 500 characters. Test added; 13 pass in `tests/test_part_description.py`. Retry needs founder approval.
+- Describe retry (founder: "Yes, retry"; paid, 4,223 in / 1,194 out, 13 s): description `e2b540caa7144926bb7e849c02984ea7`. Claude read a tapered vessel with rounded-rectangle sections, possibly an open-top shell, with a fillet at the base; it asked for one real size, hollow or solid, and whether the top is curved.
+- Correction, revision 2 by user: height 200 (known size); lens sections with a table from 60 x 30.5 at the base to 120 x 60 from Z=140 up; top cut by a cylinder of R105; answered "solid" (my reading of the reference's rendered views); shell and fillet removed.
+- Write CAD (paid, 10,862 in / 4,733 out, 44 s): app session `f331f8eeb6bf472ea317e9bd3186412c`, 120 x 60 x 200, no blockers, unconfirmed. Built in the limited worker for evaluation (`outputs/opensketch/shampoo_run/`); all export checks passed, first time.
+- Against the reference: size exact (120 x 60 x 200); front IoU 0.998 (p95 0.25 mm), side 0.996 (p95 0.25 mm), top 0.975 (p95 1.25 mm). Volume 7.4x: the reference mesh turned out to be a closed thin-walled bottle (a second surface about 2.2 mm inside the outer one), which its rendered views do not show. My "solid" answer was wrong; Claude's "hollow?" question was the right one.
+
+## Chat CAD tools: MCP server v1 — 11 December 2026
+
+Founder approved building v1 ("Yes, build v1") after the MCP research report. No AI request was made, and no founder session was confirmed or accepted.
+- **Decisions taken with that approval, as proposed:**
+  - Drafts run without per-revision confirmation, but only in the restricted interpreter and limited worker. Only a revision the user accepts in the web app counts as a result.
+  - The `mcp` SDK is a new dependency.
+  - Each loaded sketch allows 40 builds (`MAX_BUILDS_PER_SKETCH`, easy to change).
+  - Claude Desktop is the first client.
+  - These are recorded in AGENTS.md.
+- **Dependency:** `mcp>=2.3,<3` added with `uv add` (installed 2.3.0). The SDK's v2 API names the server class `MCPServer` (formerly FastMCP).
+- **New files:**
+  - `sketch_to_cad/mcp_drafts.py`: the draft store.
+  - `sketch_to_cad/mcp_server.py`: the stdio server with 10 tools: language_reference, list_inbox, load_sketch, set_scale_and_views, save_description, build_draft, render_view, compare_with_sketch, list_revisions, request_acceptance.
+  - `scripts/run_mcp_server.py`: a launcher that works from any folder.
+  - `showcase-ui/mcp_accept.html` and `.js`: the acceptance page at `/mcp-accept`.
+  - `MCP_SERVER.md`: setup and use.
+- **Builds:** they call `export_script_bundle` unchanged, and the server never calls an AI provider. Sketches are read only from `inbox/`, `examples/drawings/` and `outputs/opensketch/data/`; absolute paths, `..` and links/junctions are refused.
+- **Storage:**
+  - Drafts are append-only under `outputs/mcp/sketches/<id>/drafts/rev-NNN/`, failures included.
+  - Outline scores are written when views are boxed.
+  - Acceptance needs the web app's page token and the exact script digest. It copies the export to `outputs/mcp/accepted/<id>-rev-NNN/` with `acceptance_receipt.json` and can happen only once per revision.
+- `script_runner.py`: a file lock (`outputs/.cad_worker.lock`, msvcrt/fcntl) now allows one CAD worker per computer, shared by the web app and the MCP server. Previously the lock covered only threads in one process.
+- `model_views.render_view`: one shaded orthographic view from any azimuth and elevation.
+- **Tests:** `tests/test_mcp_server.py` has 11 tests and uses the real worker. It covers the path rules, build, scores, render, compare, description revisions, static and bounds failures with no export, the build cap, acceptance through the web app only (missing token 403, stale digest 400, second accept 400), and the MCP tool list over an in-memory client. Full suite: 480 passed.
+- **Real stdio check:**
+  - The launcher was started from `C:\` and driven by the SDK client. load_sketch, build_draft (rounded blank 100 × 60 × 25, passed, volume 149,463.5 mm³), compare_with_sketch and request_acceptance all worked.
+  - STEP export inside the server did not corrupt the stdio protocol.
+  - The acceptance page was checked in a browser: it loads, shows the plan, script, digest and size, and the checkbox enables Accept. Accept was not clicked there; the tests cover it.
+  - The smoke-test draft was deleted afterwards.
+- **Not done:**
+  - Not yet connected to Claude Desktop. The config file does not exist yet on this PC; Desktop is the Microsoft Store install, so the founder adds it through Settings → Developer → Edit Config, as described in MCP_SERVER.md.
+  - No real chat loop has been run and plan usage is unmeasured.
+  - Not built: perspective camera fitting, section views, and an in-chat 3D viewer.
+
+## Chat CAD tools: section views and perspective camera fit — 14 December 2026
+
+Founder: "we'll do the claude desktop later, continue with the rest". No AI request was made. The Claude Desktop connection and the in-chat 3D viewer (which needs Desktop) are postponed.
+- **`section_view` tool** (`model_views.section_view`): cuts the exported STL on an X, Y or Z plane, fills material by even-odd scanlines (so hollow walls show as rings) and gives the section's extent in mm. Check: an open box 40 × 20 with 4 mm walls and floor gives 288 mm² of material (test, within 3 %). The real hair-dryer CAD at Y = -35 shows the 2.7 mm strap around the solid body.
+- **Camera fit for perspective sketches** (`perspective_fit.py`; `compare_with_sketch` with `object_box`):
+  - **Why not the filled-outline score:** the OpenSketch sketches are full of construction lines and shading, so filling the drawn outline does not work.
+  - **What it does:** it samples the model surface and searches viewing angles (azimuth every 10°, elevation -10..70°, then a ±5° refinement). At each angle it fits the orthographic outline to the object box. It reports the mean distance from the outline to the nearest stroke, as a % of the box diagonal. It saves `perspective_fit.json/.png` in the draft folder, and `list_revisions` shows the number.
+  - **Prototype against true cameras** (8 OpenSketch student sketches with camera files): the fitted angle was within 15° of the true view only once, so the angle is not trustworthy. The true model beat a box or ellipsoid with exactly its bounding size on 6 of 8; both bottles did not separate.
+  - **On the four Professional2 sketches we built from** (hair dryer, shampoo bottle, mouse, flange; boxes placed by eye):
+
+| Sketch | Built CAD | Reference model | Same-size box | Same-size ellipsoid |
+|---|---|---|---|---|
+| Hair dryer | 0.55 % | 0.57 % | 1.70 % | 1.98 % |
+| Shampoo bottle | 0.63 % | 0.66 % | 0.99 % | 1.21 % |
+| Mouse | 0.63 % | 0.44 % | 1.39 % | 1.77 % |
+| Flange | 0.77 % | 0.74 % | 2.22 % | 2.90 % |
+
+  - The mouse revision with the wrong widths (rev3, top-view IoU 0.770) scored 1.04 %, against 0.63 % for the corrected one.
+  - **Limits:** outline only (the hollow bottle built solid scores the same), one-sided, orthographic, and the boxes are placed by hand.
+- **Tests:** `tests/test_mcp_server.py` now has 13 tests, adding the hollow-section area and a camera-fit ranking test with a synthetic L-block sketch. Full suite: 482 passed.
+- **Real stdio check:** the launcher was started from `C:\`. It rebuilt the saved hair-dryer script on the Professional2 sketch, `section_view` returned the section, and `compare_with_sketch` with a box returned a 0.55 % stroke distance with an overlay. The smoke-test draft was deleted.
+
+## Chat CAD tools: fixes from the first real test chat — 14 December 2026
+
+The founder set up a chat-only folder (`C:\Users\akhil\Documents\Codex\Sketch-to-CAD-chat\.mcp.json`, so only Claude Code sessions opened there load the tools) and tested the tools on the OpenSketch hair dryer. That chat's own model requests were the founder's plan usage; this work made no AI request. The founder said the hair dryer was only a functionality test, so this work improves the tools, not the part.
+- **What the test chat did** (from its saved transcript): load_sketch, language_reference, 13 build_draft calls (5 failed), 7 compare_with_sketch calls, 3 section_view calls. Builds took 3-19 s, comparisons 2-8 s and sections 1.4-2.6 s.
+- **Usage:** 69 model requests. Context went from 75k tokens (Claude Code's own start) to 165k. Totals were about 7.7 M cache-read, 0.77 M cache-write and 73k output tokens. Our tool texts were small (language_reference about 4.4k tokens, all build results about 1.8k); images and Claude's own scripts made most of the growth.
+- **Problems found and fixed:**
+  1. **Error messages without a place.** "Script numeric value exceeds finite ±10000 limits" gave no line or value, and CAD kernel errors (e.g. "BRep_API: command not done") gave no line. The interpreter now prefixes every runtime error with the script line (`Line 2: ...`), and the limit message includes the value.
+  2. **Fold message pointing at the wrong cause.** "The surface folds or intersects itself" blamed only lofts; in the test the cause was a fillet across exactly touching union faces (revisions 10-11). The message now also names coincident or tangent faces and how to fix them.
+  3. **STEP volume mismatches without numbers.** Both messages now show the two volumes and the usual cause.
+  4. **Stroke distances measured at drifting angles.** The fitted angle changed between revisions (302.5/60, 132.5/42.5, 315/37.5, then 317.5/32.5), so the numbers did not strictly compare. The camera and object box are now fitted once per sketch and locked (`camera.json`), every revision is scored at that angle, `refit_camera` refits, and `list_revisions` shows which revision the camera came from. Note: the hair-dryer test sketch's earlier numbers (0.75/0.87/0.80 %) came from before this change.
+  5. **Redundant images.** With a box, compare_with_sketch now returns only the model render at the locked angle and the outline overlay, not the sketch a second time. The build summary rounds its numbers.
+- **Tests:** a new camera-lock test and a line-number check in the failure test. Full suite: 483 passed. Real stdio check: two builds of the hair-dryer script; the second comparison reused revision 1's camera and box (both 0.55 %).
+- **Not tested:** the acceptance page from a real chat (the test chat never asked for acceptance).
+
+## Chat CAD tools: edges, size parameters, 3D acceptance view, smaller pictures — 14 December 2026
+
+Founder: "Build 1, 2, 3 and 4". No AI request was made.
+- **(4) Smaller pictures.** build_draft used to send the full 1500 × 1100 four-view sheet (about 2,160 tokens). It now sends 700 × 513 (about 475 tokens), still readable. The other chat pictures are at most 800 px, and the side-by-side sheet 1100 px. The web app still gets full size.
+- **(2) Named size parameters.**
+  - build_draft takes `parameters` (e.g. `{"width": 100, "corner": 5}`), validated: lower-case names, no reserved names, at most 40, numbers within ±10000. They are written as ONE first line of the script (`width = 100.0; corner = 5.0`), so the script digest still covers exactly what ran. Error line numbers are shifted back to the lines Claude wrote.
+  - The new `change_parameters` tool rebuilds a revision's exact code with changed values as a new revision, keeping its plan (with the change noted), envelope (unless given) and shape checks. A moved size with an unmoved envelope fails the normal bounds check; nothing is resized silently.
+- **(3) 3D view on the acceptance page.**
+  - `/api/mcp/<sketch>/<rev>/mesh` serves the draft's STL triangles. `/mcp-accept` loads the same vendored three.js as the main app on demand, so review still works without WebGL.
+  - Checked in a browser: it renders and rotates, with no console errors.
+  - Two fixes along the way: the page's status element was renamed (the app's `#status` style made it unreadable), and `/mcp-accept` is now no-cache like `/` (a cached old page with a new script left it stuck on "Loading…").
+- **(1) Edge matching for perspective sketches** (`perspective_fit.visible_edges` / `edge_match`, mesh-based so drafts and OBJ references are treated alike):
+  - Visible edges are creases over 30°, the outline (taken from the outline fit) and open boundaries. Hidden creases are removed with a depth buffer splatted from surface samples.
+  - It is scored at the locked camera with a tolerance of 1.5 % of the box diagonal: precision = model edge points within tolerance of any stroke; recall = bold strokes in the box (darker than 25 % of the way from darkest to paper) within tolerance of a model edge.
+  - The overlay shows model edges in blue and unexplained bold strokes in red.
+  - Test: a cube seen from a corner shows 3 creases leaving the corner, not 6.
+- **Validation** (each model scored at its own outline-fitted camera; edge F1, with the earlier stroke distance in brackets):
+
+| Sketch | True / built shape | Same-size box | Same-size ellipsoid |
+|---|---|---|---|
+| student6 hair dryer | 0.80 (0.66 %) | 0.29 (1.87 %) | 0.17 (2.25 %) |
+| student8 hair dryer | 0.32 (2.16 %) | 0.26 (3.57 %) | 0.20 (3.45 %) |
+| student6 mouse | 0.65 (0.57 %) | 0.20 (2.04 %) | 0.17 (2.67 %) |
+| student8 mouse | 0.31 (1.99 %) | 0.25 (2.60 %) | 0.13 (3.37 %) |
+| student4 flange | 0.40 (4.47 %) | 0.22 (5.96 %) | 0.10 (8.18 %) |
+| student5 flange | 0.61 (2.06 %) | 0.34 (2.11 %) | 0.10 (3.37 %) |
+| student1 bottle | 0.51 (0.90 %) | **0.59 (0.59 %)** | 0.24 (0.90 %) |
+| student7 bottle | 0.36 (2.18 %) | 0.23 (1.87 %) | 0.23 (2.27 %) |
+| Pro2 hair dryer, built | 0.70 (0.55 %) | 0.41 (1.70 %) | 0.28 (1.94 %) |
+| Pro2 bottle, built | 0.47 (0.63 %) | **0.47 (0.99 %)** | 0.34 (1.19 %) |
+| Pro2 mouse, built | 0.47 (0.63 %) | 0.30 (1.39 %) | 0.14 (1.73 %) |
+| Pro2 flange, built | 0.85 (0.77 %) | 0.35 (2.22 %) | 0.29 (2.86 %) |
+
+  - Reading: the edge F1 beats both wrong shapes on 7 of 8 student sketches (the stroke distance managed 6 of 8, failing on both bottles), and on 3 of 4 built models. The built bottle ties the box; the reference bottle scores 0.66.
+  - The built mouse scores 0.47 against the reference's 0.65. Its overlay shows the drawn creases the smooth loft lacks, which is the kind of difference Claude needs to see.
+  - Boxes were placed by hand. One set of sketches; not a proof of correctness.
+- **Tests:** `tests/test_mcp_server.py` has 16 tests (parameters, change_parameters, unknown or unsafe names, line numbering, visible-edge hiding, edge scores and the mesh endpoint). Full suite: 485 passed.
+- **Real stdio run:** a parametric blank built and was then changed from height 25 to 20 with change_parameters; compare_with_sketch returned the edge scores and overlay. The smoke-test drafts were deleted.
+- **Not done:** a 3D view inside the chat itself (needs Claude Desktop). The test chat folder's open session still runs the old tool code; a new session picks up these changes.
+
+## Chat CAD tools: test chat on the new tools, two fixes — 15 December 2026
+
+Founder: "send the new tools to the chat and test". The old test chat still ran the previous server process (only the founder can reconnect it with /mcp), so a new session was started in `Sketch-to-CAD-chat` with a scripted functionality test on the OpenSketch Professional2 mouse (the founder's plan usage; no API request).
+- **Result** (checked against the saved drafts in `outputs/mcp/sketches/dacfad270d6d400aae694a7e2bb7f0a1/`): 4 builds.
+  - rev1 failed the bounds check (Z 38.058 vs 38.0).
+  - rev2 passed (60.005 × 110 × 38.017).
+  - rev3 was change_parameters height 38 → 30 and passed; its script body is byte-identical to rev2 and only the parameter line differs.
+  - rev4 was the deliberate error, reported as `Line 2: Script numeric value 60000 exceeds finite ±10000 limits`.
+  - The locked camera (az 57.5°, el 67.5°, from rev2) was reused without a box: stroke distance 1.29 then 1.31 %, edge recall 0.20 then 0.19.
+  - The red overlay showed about 80 % of the bold lines unexplained, because the test model's long axis lay along the box diagonal instead of left to right.
+  - The four-view picture was readable at 700 px. section_view and request_acceptance worked; nothing was accepted.
+- **Problems the test chat reported, now fixed:**
+  1. `language_reference` contained the app's JSON/assumption/question instructions plus a note to ignore them. It now returns a chat version: `CHAT_EDITS` in `mcp_server.py` replaces those sentences with chat wording (questions and estimates go to the user; hollow only when the user says so; a failed build is reported back). Each edit must match the shared prompt exactly once, so a later prompt change fails loudly; a test checks that no JSON/field_pointer/assumption wording is left. The app's own prompt is unchanged.
+  2. Claude could not read back a revision's code. The new `get_revision` tool returns the parameter line, the code Claude wrote, envelope, plan, shape checks and result. change_parameters results now carry `changed_from` (source revision, changed values, "script body identical").
+- **Not changed:** the steep fitted camera for a wrongly oriented model (the red lines flagged it); `refit_camera` exists for that.
+- **Tests:** `tests/test_mcp_server.py` has 17 tests. Full suite: 486 passed. A real stdio run listed 13 tools, and get_revision read back the test chat's rev3.
+
+## Chat CAD tools: second test chat (flange), five text fixes — 15 December 2026
+
+Founder: "send the new tools to the chat and test". A new session in `Sketch-to-CAD-chat` tested the tools on the OpenSketch Professional2 flange (founder's plan usage; no API request).
+- **Result** (checked against `outputs/mcp/sketches/17f475bc5c064d45818449459f887d44/`): 2 builds, both passed first time, all sizes named (n_holes included), flange Ø140 as the one known size.
+  - rev1, 140 × 140 × 65: stroke distance 1.42 %, edge F1 0.784. Camera az 355°, el 20°, judged right against the sketch.
+  - The red lines showed the drawn upper hub was taller than built. rev2, made with change_parameters `up_hub_h` 30 → 35 and a 70 mm envelope, scored 1.16 % and F1 0.845 on the same camera; its script body is identical to rev1.
+  - get_revision showed the parameter line, code and changed_from. The section showed the bore and bolt holes. The acceptance link was produced; nothing was accepted.
+- **Fixed from its report:**
+  1. Web-app wording left in the chat reference ("blocks the proposal", "These checks need user review") is replaced or removed.
+  2. Loft, spline and mouse advice is now optional: `language_reference(smooth_shapes=True)` adds it. The default text is 12.1k instead of 17.5k characters and carries a short core note (0.05 mm envelope, no bounding-box trims, XZ normal, when to ask for the smooth rules). The split uses exact markers that fail loudly if the shared prompt changes.
+  3. The four-view picture's panel labels were wrong for their projections. "RIGHT SIDE (front +Y left)" is really seen from -X, and "FRONT (looking from +Y)" from -Y. The labels are now TOP (seen from +Z, +Y up), LEFT SIDE (seen from -X, +Y left), FRONT (seen from -Y, +X right) and ISOMETRIC (seen from +X +Y, above). The pictures themselves are unchanged. This also applies to the app's exports and repair images from now on.
+  4. change_parameters takes an optional updated `plan`. Without one, the old plan is kept under a note that its sizes may be outdated.
+  5. get_revision reports the envelope with the chat names (width_x_mm, length_y_mm, height_z_mm).
+- **Tests:** 17 in `tests/test_mcp_server.py`. Full suite: 486 passed.
+
+## Chat CAD tools: third test chat (shampoo bottle), two wording fixes — 15 December 2026
+
+Founder: "send the new tools to the chat and test". A new session in `Sketch-to-CAD-chat` tested the tools on the OpenSketch Professional2 shampoo bottle (founder's plan usage; no API request).
+- **Result** (checked against `outputs/mcp/sketches/503df30b14ae45a8b5cbaef6edeb8d48/`):
+  - It used the default language_reference, then asked for `smooth_shapes=True` for the curved part, as intended.
+  - rev1 passed first time: a smooth loft through 9 exact ellipses, 80 × 45 × 200 (height given, the rest estimated), stroke distance 0.92 %, edge F1 0.472.
+  - rev2 was change_parameters base 58 × 30 → 46 × 24 with a new plan (script body identical, no "outdated" note, chat envelope names in get_revision): 0.91 %, F1 0.478.
+  - The corrected panel labels matched render_view.
+  - The red overlay flagged the unmodelled arched top and mid-height line. The test chat noted it would ask whether the bottle is hollow (the reference is).
+  - Nothing was accepted.
+- **Fixed:** two leftovers in the chat reference. "founder decision 9 Dec 2026" is removed, and the mouse-specific loft wording is generalised ("dimensioned curved part", "for a smooth body", omitted details including labels and seams). Examples that name a mouse are kept. 17 MCP tests pass.
+
+## Chat CAD tools: fourth test chat (orthographic L-bracket), five fixes — 15 December 2026
+
+Founder: "send the new tools to the chat and test". The new session tested set_scale_and_views and save_description for the first time, on `examples/drawings/hand/synthetic_01.jpg` (founder's plan usage; no API request).
+- **Result** (checked against `outputs/mcp/sketches/976fd55371be4ae2b5764e5b50bbd726/`):
+  - The chat set the written 100 as the known size (0.1462 mm/px) and boxed front, top and right side. The returned marked image was right first time; it measured front 104.5 × 70.3, top 103.3 × 84.6, side 85.2 × 71.6 mm.
+  - rev1 (100 × 80 × 70, plates 10) passed: front IoU 0.950 / p95 2.92 mm, top 0.232 / 11.11, side 0.870 / 2.81.
+  - rev2 (change_parameters, plates 12) failed: the copied section check still said 10.
+  - rev3 (rebuild, plates 12): side 0.885 / 2.63. The top-view 0.232 is the known open-corner fill leak on this sketch (see 9 Dec), not the model.
+  - Nothing was accepted.
+- **Fixed:**
+  1. save_description's tool description now gives the exact PartDescription format with allowed values and a minimal valid example (checked by a test). It says that its boxes are image fractions while set_scale_and_views uses pixels. A refused save lists all problems (up to 12) at once.
+  2. Saved descriptions now carry the sketch's scale and view boxes (`has_measurement` was false).
+  3. change_parameters accepts new `shape_checks`; without them the old checks are kept, as before.
+  4. compare_with_sketch without a box no longer says "no score" right after returning the boxed-view scores.
+  5. Remaining mouse wording in the general rules is generalised ("dome position … lower front" and "(wheel, button, boss)").
+- **Not fixed:** the top-view outline fill on sketches with open corners (scorer change, left for later at the founder's choice).
+- **Tests:** 18 in `tests/test_mcp_server.py`. Full suite: 487 passed.
+
+## Outline scorer fixed for hand sketches; fifth test chat (bearing block) — 15 December 2026
+
+Founder: "send the new tools to the chat and test", then "fix the scorer and 1–3". The test session used only the tool texts on `examples/drawings/hand/synthetic_02.jpg` (founder's plan usage; no API request).
+- **Test result** (`outputs/mcp/sketches/013bae2ee5b04c7aaca8458082b6731b/`):
+  - save_description worked first try with has_measurement true.
+  - rev1 passed with 10 parameters and shape checks. rev2 (change_parameters corner_r 5 → 12 with new checks) failed exactly: its section at Y=-31 fell in the new corner rounding. rev3 passed: top IoU 0.841 → 0.850.
+  - The compare note was correct and get_revision showed plan, checks and changed_from. Nothing was accepted.
+  - The front view scored 0.002 in every build.
+- **Scorer bug** (`fidelity.drawn_silhouette`, also used by the web app's score after Generate). Two causes:
+  1. Open corners in hand-drawn outlines (wider than the 3 px bridge) let the background fill leak in. This was known on synthetic_01's top view (0.23).
+  2. A view box drawn so tight that the outline touches its edge made `part_mask` treat the whole outline as a crossing dimension line (886 of 11,337 ink px kept).
+- **Fix:**
+  - If stripping crossing ink would remove more than 70 % of it, the ink is kept.
+  - If the usual fill covers less than half of a gap-tolerant "span fill" (between the outermost ink in each row AND each column), the span fill is used instead. The span fill is only a fallback, because it also fills pockets closed on both axes.
+  - set_scale_and_views now asks for 10-20 px of margin around each view.
+- **Check:** the true reference models were scored against all 7 boxed synthetic hand sketches with the old and new code. Only the leaked view changed (synthetic-01 TOP 0.227 → 0.940); the other 19 views were identical. The chat drafts re-scored: bearing FRONT 0.002 → 0.865, L-bracket TOP 0.232 → 0.962. A new test reproduces both failures (the old code leaves a 1,740 px sliver).
+- **Also fixed:**
+  1. The chat rule on section stations inside added features now allows giving the size including the feature, so a section through a central boss is possible.
+  2. build_draft results now say which shape checks passed ("passed: X symmetry, section at Y=0" or "none given").
+  3. save_description returns `description_revision`, numbered separately from draft revisions.
+- **Tests:** full suite 488 passed.
+
+## Sixth test chat (pump housing); symmetry message; scorer limit recorded — 15 December 2026
+
+Founder: "test out", then "do both". The test session used only the tool texts on `examples/drawings/hand/synthetic_03.jpg` (founder's plan usage; no API request).
+- **Result** (`outputs/mcp/sketches/210b81dbcbeb44f28222fb7c99582b0e/`):
+  - save_description worked first try: description_revision 1, has_measurement true.
+  - rev1 correctly failed X symmetry (the inlet boss is on +X only).
+  - rev2 passed ("passed: section at Y=0, section at Y=50", with the Y=0 section through the boss and bore at 120 × 85).
+  - rev3 (change_parameters: body and spigot heights) passed first time: side IoU 0.906 → 0.917, top 0.935, front 0.739 → 0.718.
+  - section_view at Y=0 showed the bores and bolt holes. Nothing was accepted.
+- **Front view (about 0.72):** this is not the open-corner bug. The base plate's right end is drawn only by the 120 dimension's extension line, which runs past the view box and is correctly discarded, and the plate's bottom line stops short, so the plate outline really is open. The true reference model scores 0.757 there with both the old and the new scorer. This is recorded as a known limit in MCP_SERVER.md; there is no safe general closing rule, because guessing would also fill real notches.
+- **Fixed:**
+  1. A failed X-symmetry check now names the mirror plane (the centre of the overall X size), the unmatched volume (mm³ and %) and its bounding box, with advice. Example: a 4 mm boss gave 787.5 mm³, 9.71 %.
+  2. The `symmetry_x` field and section checks are documented in the tool schema: a mirror about X = center_x_mm, and section = the slice at Y with its X extent and own Z extent.
+- **Tests:** a new test in `tests/test_mcp_server.py` (20 there).
+
+## Seventh test chat (earbud); symmetry check fixed for smooth parts — 16 December 2026
+
+Founder: "test out", then "fix all three". The test session used only the tool texts on `examples/drawings/hand/synthetic_05.jpg` (founder's plan usage; no API request).
+- **Result** (`outputs/mcp/sketches/d90f451094954f5f9710bf19c70657b0/`):
+  - Scale from the written 39 with three boxed views; the views disagree slightly (hand distortion) and the chat named the views it trusted. The description saved first time.
+  - rev1 failed bounds by 0.06-0.15 mm. rev2 passed (front IoU 0.912, side 0.884, top 0.916; no scoring failure).
+  - rev3 was the deliberate symmetry test. rev4 (change_parameters: stem moved and widened) passed with front 0.921. Nothing was accepted.
+- **Bug found (affects the web app too):** on the smooth earbud, OpenCascade's mirror cut silently returned the whole body. On rev4's STEP, cut = 3074.9 = the body's volume and the intersection = 0, so the check reported "100 % of the body has no mirror twin", which would also fail a symmetric smooth part.
+- **Fixes:**
+  1. `script_validation`: when the difference exceeds the tolerance, the overlap is also computed. If the overlap is under 1 % of the body, or difference + overlap does not add up to the body (0.1 %), the check says "could not be measured exactly", with a rough sampled estimate (12³ grid symmetric about the plane, one reused classifier). It never reports asymmetry or passes in that case, and the exact 1e-5 tolerance is unchanged. A non-finite difference now also fails as "could not be measured". On the chat's rev4: "overlap 0.0 of 3074.9 mm3 … about 33 % … within X -10.0..8.2 …" in 5.2 s. A test simulates the silent failure on a symmetric block.
+  2. The loft bounds message now names shifting section centres (bending or tilting bodies, up to about 0.2 mm) as an exception.
+  3. The four-view side panel is now a true RIGHT SIDE (seen from +X, +Y right), matching the measuring step's right_side view, in both the app's and the chat's pictures.
+- **Tests:** full suite 490 passed.
+
+## Chat results integrated into the web app — 16 December 2026
+
+Founder chose option A (chat tools as a power-user path beside the app) and "close gaps".
+- **Gap 1, accepted chat results are visible in the app:**
+  - The app header has a **Chat results** link to `/mcp-results` (`showcase-ui/mcp_results.html/.js`, `GET /api/mcp/results`). It lists every chat sketch, newest first, with revision status, size, outline/stroke/edge scores and Review/View links.
+  - Accepted revisions offer STEP, STL and receipt downloads through `GET /api/mcp/accepted/<sketch>/<rev>/<name>`, which serves an allowlisted set of files from `outputs/mcp/accepted/` only (drafts give 400).
+  - The acceptance page links back to the list, and shows the downloads once accepted (Accept is then disabled). Both pages are served no-cache.
+  - Chat results are not turned into interpretation-workflow sessions: they never went through that review, and repairs happen in the chat.
+- **Gap 2, a real acceptance:** waiting on the founder.
+  - The app runs on 127.0.0.1:8765 (`.claude/launch.json` "showcase" entry, local), with the flange chat draft (sketch 17f475bc…, revision 2, edge F1 0.845) open in the browser pane for review.
+  - Checked in the browser: the results page lists all 8 test sketches and the acceptance page renders the flange in 3D, with no console errors. Nothing has been accepted by Claude.
+- **Tests:** the acceptance test now also covers the listing, a refused draft download, an accepted STEP download (byte-identical) and refused bad paths. Full suite: 490 passed.
+
+## Web app layout polish — 16 December 2026
+
+Founder: "improving the UI a bit, keep the existing functionalities". Layout and styling only; every element ID and `app.js` unchanged.
+- Status messages moved to a thin bar pinned under the header (was at the page bottom).
+- At desktop width the review panel fits the window and keeps the review tick box, Confirm and Generate pinned at its bottom; under 1100 px the old stacked layout stays.
+- Example drawings grouped as compact buttons under "Or start from an example"; the native file control is hidden inside the clickable drop zone (focus outline kept).
+- Modelling plan at normal text size; assumptions and evidence with a left rule; the AI-estimate notice as an amber callout; the "Chat results" header link styled.
+- Checked in the browser at 1440 and 900 px wide (tick box still enables Confirm; no sideways scroll). Tests: 34 UI tests and 27 chat/app tests pass. Not checked after the change: the describe-first screen, the measuring dialog and a full Generate run.
+
+## Benchmark scoring for chat drafts — 16 December 2026
+
+Founder: "do both" (commit, then build reference scoring for chat runs). The Chat results work was already committed as `1d76221` / `b309bae`.
+- **New `scripts/score_chat_runs.py`** (free, local, offline): every passed chat draft whose sketch is a benchmark file (`reference_step` in hand_manifest/rough_manifest) is scored against that reference with `reference_score.compare_files`, the same scoring the one-shot baseline runs used. Results are cached per revision and script digest in `outputs/mcp/chat_benchmark.json`.
+  - It is not an MCP tool: a chat that could see the reference would make the comparison unfair.
+  - OpenSketch sketches are skipped (no reference CAD at a known scale).
+  - A test builds a draft, uses its own STEP as the reference and expects IoU 1. Full suite: 491 passed.
+- **First numbers.** These come from the 4 functionality-test chats on benchmark sketches (≤ 4 builds each, not modelling runs, no human corrections). Centre-aligned IoU vs reference; one-shot v2 and describe-first IoU from 9-10 Dec are shown for context:
+
+| Sketch | Chat revisions (IoU, volume) | Best chat | One-shot v2 | Describe-first |
+|---|---|---|---|---|
+| synthetic-01 L-bracket | rev1 0.908 (x0.99), rev3 0.799 (x1.15) | 0.908 | 0.932 | 0.754 |
+| synthetic-02 bearing block | rev1 0.770, rev3 0.777 (x1.28) | 0.777 | 0.911 | 0.716 |
+| synthetic-03 pump housing | rev2 0.684 (x1.42), rev3 0.661 | 0.684 | 0.674 | 0.667 |
+| synthetic-05 earbud | rev2 0.774, rev4 0.784 (x0.94) | 0.784 | 0.722 | failed |
+
+- **Reading:**
+  - Not yet evidence either way: these chats tested tools, not modelling quality, and each had one run.
+  - On the L-bracket, the change that improved the outline score (plates 10 → 12 mm, side IoU 0.870 → 0.885) made the part less like the reference (0.908 → 0.799). On distorted hand sketches the outline score can mislead the loop, as the 9 Dec benchmark warned.
+  - Hidden internals still dominate the losses (pump housing x1.42 volume, bearing block x1.28).
+- **Next:** proper modelling chats on the same sketches, with the fixed brief, a build budget, and no access to `outputs/` or references, then this script for the comparison.
+
+## Chat modelling benchmark: 10 synthetic sketches — 16 December 2026
+
+Founder approved ("yes"). One modelling chat per synthetic hand-style sketch, run in `Sketch-to-CAD-chat` sessions on the founder's plan (no API request). Each chat got the same brief: model as faithfully as possible, decide open points itself (no user), at most 8 builds, tools only, no files, references or notes. Chat builds now queue for the shared CAD worker (`9389612`), so three chats ran at once. Scored offline with `scripts/score_chat_runs.py` (centre-aligned volume IoU vs the reference, the same method as the one-shot runs); the chats never saw the scores.
+
+| Sketch | Builds | Chat's chosen rev: IoU (volume) | Best chat rev | One-shot v2 (9-10 Dec) | Describe-first (10 Dec) |
+|---|---|---|---|---|---|
+| 01 L-bracket | 1 | **0.937** (x1.01) | 0.937 | 0.932 | 0.754 |
+| 02 bearing block | 3 | 0.836 (x1.02) | 0.836 | **0.911** | 0.716 |
+| 03 pump housing | 1 | 0.636 (x1.53) | 0.636 | **0.674** | 0.667 |
+| 04 spray bottle | 3 | **0.855** (x1.00) | 0.855 | 0.790 | 0.800 |
+| 05 earbud * | 8 | **0.778** (x1.03) | 0.786 | 0.722 | failed |
+| 06 gearbox housing | 1 | **0.274** (x1.62) | 0.274 | 0.227 | 0.217 |
+| 07 L-bracket (messy) | 3 | 0.680 (x1.08) | 0.721 | failed | 0.715 |
+| 08 pump housing (perspective) | 2 | **0.808** (x1.11) | 0.808 | 0.721 | failed |
+| 09 spray bottle (perspective) | 3 | 0.536 (x1.05) | 0.536 | **0.557** | failed |
+| 10 earbud (perspective) | 5 | 0.596 (x1.33) | 0.596 | **0.683** | 0.580 |
+
+\* The 05 chat read an earlier test chat's notes on the same sketch (view boxes and outline scores, no reference data), against the brief. Its result is not fully independent. Later briefs forbade notes explicitly.
+
+- **Totals:** the chats built all 10 (one-shot v2: 9 of 10; describe-first: 7 of 10). Mean IoU of the chosen revisions is 0.694. One-shot v2's mean is 0.691 over its 9 builds, or 0.622 counting its failure as 0; describe-first's is 0.636 over 7.
+- **Head to head with one-shot v2 on the 9 sketches both built:** the chat is better on 5 (01, 04, 05, 06, 08) and worse on 4 (02, 03, 09, 10).
+- **Builds:** median 3 (range 1-8). Four chats stopped after 1-2 builds, rather than iterate, once the outlines matched.
+- **Reading:**
+  - With no human in the loop, the chat path is about as accurate as the one-shot paid runs, but more reliable: no failed sketch. The iteration mainly fixed build failures and clear mismatches.
+  - The losses come from things the tools do not measure.
+    - 09: the chat read "89" as the Y length and built 60 × 89 instead of 89 × 65.
+    - 06: it chose hollow but still has 1.62x the volume.
+    - 03: 1.53x volume (internals).
+    - 10: 1.33x volume (head shape).
+  - Twice the chat's own choice, guided by outline scores, was not its best revision against the reference (07: r3 0.680 vs r2 0.721; 05: r8 vs r6). The outline score can steer away from the real part on distorted hand sketches, as seen before.
+  - The tools do help on perspective sketches (08: 0.808 vs one-shot 0.721), but the earbud and bottle remain weak.
+- **Caveats:** one run per sketch, so run-to-run spread is unknown. These are synthetic sketches. No human corrections were given, and the describe-first gains measured on 10 Dec came from exactly such corrections. Plan usage was not measured.
+- **Next candidates:** a run where the founder answers the chat's questions, which is the product's real use; checks for hidden internals (wall/volume); a stronger hint not to trust outline scores over written sizes.
+
+## Chats with answered questions on the 4 weakest sketches — 18 December 2026
+
+Founder: "answer those questions for me". The coordinating session had seen the reference sizes while scoring, so it could not answer without leaking them. A separate stand-in designer chat, which had never seen a reference, answered from the sketches alone (via load_sketch only), and its answers were relayed verbatim to the four question-asking chats (`3bcc7ac` added the revision-choice rule they used). Founder's plan usage; no API request. Two chats hit a temporary network error and were resumed.
+
+| Sketch | With answers (chosen rev) | Best rev | Chat without answers (16 Dec) | One-shot v2 |
+|---|---|---|---|---|
+| 03 pump housing | **0.772** (x1.23) | 0.772 | 0.636 | 0.674 |
+| 06 gearbox housing | **0.415** (x1.54) | 0.420 | 0.274 | 0.227 |
+| 09 spray bottle | 0.144 (x0.26) | 0.590 (rev 2, no head) | 0.536 | 0.557 |
+| 10 earbud | 0.585 (x1.29) | 0.585 | 0.596 | 0.683 |
+
+- **Answers helped where they matched the intended part:**
+  - 03: closed-floor chamber, cylinder body, correct heights. The chosen revision is exactly 120 × 120 × 85.
+  - 06: the stand-in's bore sizes and the 130 depth gave 0.274 → 0.415.
+- **Answers hurt where the stand-in guessed the intent wrong:**
+  - 09: the stand-in said "real bottles are hollow, 2 mm wall", but this benchmark's reference bottle is a solid outer body. The thin shell overlaps a solid only in its wall (volume 0.26x), so IoU fell to 0.144. The X size also grew to 107 because the head sticks out.
+  - 06: the stand-in closed the bottom with the flange, while the reference is open underneath, so 1.5x the volume remains.
+  - So these runs measure how good the answers are, not the tools. The 10 Dec gearbox run (0.217 → 1.000) used answers that matched the design; here a reasonable but wrong "hollow" made things worse.
+- **10:** the chat could not turn the speaker face toward the viewer. Revisions 2-7 failed when the angled cut and the two dents were combined; the cause is still unknown, so this is a tool/kernel issue worth investigating. It kept revision 1.
+- **Not proven yet:** what a real designer's answers achieve (the founder has not answered personally); one run each.
+
+## Outer-shape score and the earbud STEP failure — 19 December 2026
+- **Outer-shape score** (`reference_score.outer_shape_iou`, shown by `scripts/score_chat_runs.py` as `outer`): IoU of the two three-view hulls (voxels inside the top, front and side silhouettes at once, 128 cells on the longest side, centre-aligned). Test shapes: open-top 2 mm shell vs solid 1.000, 80 vs 100 mm box 0.805 (exact 0.800), cylinder vs box 0.800 (exact 0.785), 30 mm through-hole kept. Benchmark use only.
+- Re-scored founder-loop chats, volume IoU / outer: 03 pump 0.772 / 0.826 (alone 0.636 / 0.746); 06 gearbox 0.415 / 0.816 (alone 0.274 / 0.773); 09 bottle 0.144 / 0.748 (alone 0.536 / 0.518); 10 earbud 0.585 / 0.611 (alone 0.596 / 0.605). So the answered bottle's outside was better than the solo one; only the hollow-vs-solid answer disagreed with the reference.
+- **Earbud revisions 2-7 cause found:** not the cuts. Each built as one valid solid in the worker; the failure was the STEP save. A flat cut into a revolved surface whose curve touches the axis (revolved half-ellipse or spline, pole points) is written by OpenCascade's STEP writer as one pole VERTEX_LOOP plus the cut loop, losing the seam boundary, and reads back as the small cut-off cap (3287 mm3 built, 105.9 mm3 read; with other cut placements 3498.8). Splitting closed faces, angle splitting, ShapeFix and NURBS conversion did not help; spheres are unaffected. Working fix, measured: stop the curve 0.5 degrees short of the axis and close the profile with short lines (end discs 0.08 mm radius); the cut head then round-trips exactly (3287.065 mm3) and the X size stays 20.000.
+- `script_runner` now compares the re-imported STEP with the worker's CAD volume first (over 0.1 % difference or not one solid) and names this cause and fix, instead of the misleading "exactly one valid solid" or bounds errors. Diagnosis only: every strict volume, bounds and round-trip check after it is unchanged. Possibly other STEP readers (SolidWorks) misread such files too; not checked.
+- Tests: new STEP read-back test (failing and fixed head through the real worker) and outer-shape test; `tests/` 495 passed.
+
+## Founder-answered chats on the 4 weakest sketches — 22 December 2026
+- Fresh chats asked the founder at most 4 questions each with best guesses; the founder answered (mostly "yes") and the chats built (no reference access). Scored with `scripts/score_chat_runs.py` (volume IoU / outer-shape IoU, centre-aligned), chosen revisions:
+  - 03 pump: 0.676 / 0.822, volume 1.42x (alone 0.636, stand-in 0.772, one-shot 0.674). Size 120x120x90.
+  - 06 gearbox: 0.445 / 0.800, volume 1.31x (alone 0.274, stand-in 0.415, one-shot 0.227). Best volume IoU so far without the 10 Dec description fix; the answer "bottom closed" still differs from the reference.
+  - 09 bottle: 0.491 / 0.495 as built (alone 0.536, stand-in 0.144, one-shot 0.557). The chat put the 89 width along Y; turned 90 degrees about Z it scores 0.774 / 0.794, the best result on this sketch so far. Solid answer matched.
+  - 10 earbud: 0.414 / 0.439 as built (alone 0.596, stand-in 0.585, one-shot 0.683); turned 90 degrees 0.639 / 0.660. The chat used the STEP read-back fix successfully (rev 1 failed with the new message, rev 2 passed).
+- Reading: with the founder's answers, three of four outer shapes are as good as or better than any earlier run once the horizontal axis choice is set aside. Remaining losses: hidden insides (pump 1.42x, gearbox 1.31x) and the choice of which horizontal axis carries a size on perspective sketches (the benchmark scorer does not try rotations). One run each.
+- Earbud chat reported the bounds check sometimes measured the head with and sometimes without a deep face cut (revs 3-4); not yet investigated.
+
+## Small reference library for a with/without test — 22 December 2026
+- Founder asked for a small library first, and the big one only if accuracy improves. Built from the report's stages 1-2 (research/REFERENCE_LIBRARY_FEASIBILITY.md): `references/cards/` (8 kinds of parts: cited size ranges, usual features, questions to ask) and `references/techniques/` (12 scripts on generic shapes, all built in the normal worker). No downloads, no dataset content.
+- Written by two fresh agents that were told not to open outputs, examples, research, tests or PROGRESS.md, because this session has seen the reference parts. Weak spots they reported: hair dryer sizes (one dryer read directly), mice from one maker, many figures seen only as search excerpts (marked in each card).
+- Served by the read-only `reference_library` tool only with `scripts/run_mcp_server.py --library`; chat folder `..\Sketch-to-CAD-chat-library` has it on, `..\Sketch-to-CAD-chat-plain` (new and equally empty) has it off. Every loaded sketch records which. Source links are left out of tool replies.
+- Scorer: `best_turn_iou` also scores perspective sketches turned 90/180/270 degrees about Z (22 Dec axis finding).
+- Comparison plan, fixed before any run: sketches 03, 05, 06, 09, 10; 2 runs each with and without = 20 chats, same prompt, same model, no designer answers, at most 6 builds, chosen revision scored by best_turn_iou. Earlier chats are not used as the "without" side (older tools and model). Call it an improvement only if the mean rises by at least 0.05 and at least 4 of 5 sketches improve; also report outer-shape IoU and failed builds. It does not test whether the cards' questions help, because nobody answers in these runs.
+- Tests: 498 of 498 passed (14 first failed only because parallel test parts competed for the single CAD worker; they passed when rerun alone).
+
+## Library with/without test: result, failed — 22 December 2026
+- 20 chats as planned above (claude-opus-5-6, same prompt; transcripts show every library chat read the card and 1-4 techniques, no other chat had the tool, and no chat used files, web or notes). Scored on each chat's own chosen revision; mean of 2 runs, best_turn_iou / outer-shape IoU:
+
+| Sketch | With library | Without | Change in IoU |
+|---|---|---|---|
+| 03 pump | 0.728 / 0.868 | 0.726 / 0.884 | +0.002 |
+| 05 earbud | 0.855 / 0.872 | 0.861 / 0.872 | -0.006 |
+| 06 gearbox | 0.276 / 0.875 | 0.635 / 0.910 | -0.359 |
+| 09 bottle, perspective | 0.732 / 0.736 | 0.815 / 0.824 | -0.082 |
+| 10 earbud, perspective | 0.511 / 0.525 | 0.543 / 0.557 | -0.032 |
+| Mean | 0.621 / 0.775 | 0.716 / 0.809 | -0.095 |
+
+- Pass mark (mean +0.05 and 4 of 5 better) missed: 1 of 5 better, by 0.002. Without the gearbox the mean change is still -0.029 (within run-to-run noise). Builds that failed: 12 of 29 with, 13 of 33 without.
+- Gearbox: both library chats built it solid (volume 2.6-2.7x), both others hollow and open below (1.04-1.14x). Likely, not proven: the card presents hollow and solid as equally possible and says to ask, but nobody answers in these runs. The two "without" runs also differ a lot (0.849 and 0.422).
+- Limits: 2 runs per side, 5 sketches, no designer answers, so the cards' questions were not tested.
+- Decision proposed to the founder: do not build the big library; leave the small one off. The "without" chats are the new baseline for the current model and tools; do not compare them directly with 16 Dec scores (model, tools and quarter-turn scoring all changed).
+
+## 50-drawing test of the web app with the Claude API — 24 December 2026
+- Founder asked for at least 50 self-made drawings through the real app and API, with questions answered, to find the shortfalls on complex models. Full report: experiments/workflow50/REPORT.md. App code unchanged; API cost about $23.66; separate storage in outputs/workflow50.
+- First build: 38 of 50 delivered, 17 exact (IoU 0.995 or more), mean IoU 0.886. After repairs: 40 delivered, 26 exact, mean 0.940 (upper bound: feedback was written against the true CAD, and 8 parts got raw JSON edits).
+- Main shortfalls: review-step answers never change the script (checked on 6 parts); the section check refuses correct off-centre slices; repairs are refused when they correct a wrong size, centre or section check (13 of 37); duplicate review IDs in repairs (3); at most 8 sizes per component without telling Claude; no questions about underside, inside or shape-defining estimates; opposite front/back rule for 3D sketches; smooth shapes fail on the 0.05 mm limit and the STEP save.
+- Fixes: see the next section. Proposed order is in the report; review answers, repair rules and smooth-shape tolerance need founder decisions.
+
+## Fixes after the 50-drawing test — 24 December 2026
+- Founder: "Start the fixes" (the items that need no rule change).
+- `script_validation.py`: section check compares the slice's own width and height, not its position. a09, b04, b08 and b10, refused before, now export unchanged (`experiments/workflow50/replay.py`); a wrong width is still refused.
+- `script_prompt.py`: duplicate review IDs are renamed and echoed standard notes dropped; overall size must include everything that sticks out; 3D sketches use the drafting frame, with an explicit no-mirror rule.
+- `part_description.py`: up to 40 sizes per component (was 8) and up to 10 questions (was 6), both stated in the prompt; a checklist asks about underside, back, inside, shape-defining estimates, positions, hole depths and quarter points of smooth shapes.
+- `showcase.py`, `app.js`: a reopened session shows its last model, marked when it is older than the latest revision. Checked in the browser on a test session.
+- Tests: 501 of 501 passed (3 new). No API request was made: the effect of the prompt changes on real drawings is NOT measured yet.
+- Open, founder decisions: send review answers back to Claude (paid), let repairs change values Claude proposed, size limit for smooth shapes. Also open: STEP save of smooth and revolved shapes.
+- Free test of the fixes: all 108 saved proposals from the 50-drawing test, echoed back as a repair would, are accepted. New test: a repair that echoes the reviewed assumptions is applied, confirmed and built (39 of 39 repair tests pass; suite now 502 tests). A reopened session with an older model says so (b10, browser). Not run: real Claude requests with the new prompts.
+
+## Paid check of the fixes on 10 weak drawings — 24 December 2026
+- Founder: "Run the paid test" ($7 limit). Table and limits in `experiments/workflow50/REPORT.md`, second round.
+- First builds: 10 of 10 built, mean overlap 0.972 (before: 8 of 10, mean 0.657). Important facts not asked about: 1 (before: 16). One repair each for 6 parts: 2 exact, 1 better, 3 refused; 2 of the 3 refused were exact but blocked by a locked section check based on older values.
+- Recorded cost $4.63, plus eight dropped requests with unknown billing (at most about $1.60).
+- Not measured: whether good drawings stay good with the new prompts, and run-to-run variation.
+
+## Repairs may change Claude's own values; answers can be sent to Claude — 24 December 2026
+- Founder: "Build both".
+- `review_workflow.py`: `locked_fields`, `check_repair`, `repair_changes`; `ai_repair.py` tells Claude what is locked and to apply every answer; `app.js`/`index.html`: "Values the repair changed" with one tick box each, and "Send answers to Claude" with its own consent. Rules in `AI_REPAIR_LOOP.md`.
+- Saving answers without editing geometry no longer marks a session as human-corrected.
+- Checked in the browser with a simulated Claude: answer, send, two changes listed, confirm blocked until both ticked, model built at the new size.
+- No API request was made. Whether real repairs now get through (c09, c10) is not measured yet.
+
+## Paid check of the new repair rule — 24 December 2026
+- Founder: "Run the paid check" (c06, c09, c10; one request each, at most $1). One request was sent, for c09: $0.14. c06 and c10 had already used their 3 repair requests, two of them on dropped network requests, so nothing was sent for them.
+- c09: refused with "The AI returned unchanged CAD code". The code was already right and only Claude's old section check was wrong, but an older rule refused every reply with unchanged code. The app does not keep refused replies, so the exact change Claude proposed is unknown.
+- Fix (`append_provider_revision`): unchanged code is accepted when the repair changes a check, size or centre; that change still needs the user's acceptance. A reply that changes nothing is still refused. New test added.
+- Free replay on copies of the sessions, with a simulated reply that corrects only the section check: c09 and c10 both build and match the true part exactly (1.000).
+- Not proven: a real Claude repair getting through under the new rule. c06 (open mesh) was not retried.
+- 28 December 2026, founder: "Send it" (one more c09 repair). It ended in a network error after 37 s with only one request in flight, so sending several at once is not the only cause. No reply; billing unknown. It used c09's third and last repair request, so the new rule is still unproven with a real reply.
+- Key-less dummy uploads (free) just afterwards: 3 of the first 4 failed (connection reset, name lookup failed), then 22 of 22 to Anthropic succeeded over the next minute. The internet connection on this computer was unstable at that moment; whether that explains the 24 December drops is not proven.
+- 227 tests in the files that touch the repair change pass. `experiments/workflow50/serve.py` now keeps raw repair replies (test server only).
+- Open, founder decision: dropped network requests count toward the 3-repair limit; c06, c09 and c10 are all blocked by it.
+
+## Dropped connections no longer use up repairs — 28 December 2026
+- Founder: "Change it and send". `claude_provider.py` marks a dropped connection as `connection_dropped`; `ai_repair.py` leaves it out of the 3 repairs and stops a session after 3 drops. Timeouts, replies and other errors still count. Two new tests; repair and Claude provider tests pass (72). The rest of the suite was not rerun for this change.
+- The earlier drops in the c06, c09 and c10 test sessions were relabelled by hand to match (database copies: `review.before_relabel.sqlite`).
+- One repair each was then sent for c09 and c10. Anthropic rejected both with HTTP 401 "invalid x-api-key"; no reply and no recorded cost. A free model-list call with the same key also returns 401, so the saved key no longer works. It worked on 24 December and `.env` has not changed since 1 December.
+- The 401s counted as repairs: c09 is at 3 of 3, c10 at 2 of 3. The new repair rule is still unproven with a real reply.
+- Founder: "Key saved, go ahead". The key saved on 28 December at 11:44 is also rejected (free check, HTTP 401), so no paid request was sent.
+- A rejected key no longer uses up a repair, and the app makes a free check of key and connection before each repair (`check_key`). The two 401 rows in the c09 and c10 test sessions were relabelled: c09 is at 2 of 3, c10 at 1 of 3.
+- Founder saved a working key; "check it and send the repairs". Key checked free, then one real repair each: c09 $0.14, c10 $0.14, both HTTP 200. Claude kept the code and changed only its outdated section check, listed under "CHANGED BY THE REPAIR". After test-user acceptance both build and match the true part exactly (1.000). The new repair rule is now shown to work with real replies on these two parts.
+- Still open: c06 (STL not closed), "Send answers to Claude" with a real reply, smooth shapes.
+
+## Build in SolidWorks with the API key — 28 December 2026
+- Founder asked to test SolidWorks MCP servers, then to bring it into the app "with the api key … not using claude chat". No official SolidWorks MCP exists; hjbaard's solidworks-mcp 0.22.2 passed its self-test 15 of 15 on this PC's SolidWorks 2027 SP0. It is also in `.mcp.json` for Claude Code.
+- Blind trial in a Claude Code session: `challenge_05.png` was modelled in SolidWorks from the drawing alone and matches the reference exactly (IoU 1.000). One run, clear dimensioned drawing.
+- New: `solidworks_build.py`, routes under `/exports/{run}/solidworks`, a panel below the model, `tests/test_solidworks_build.py` (15 tests), SOLIDWORKS_BUILD.md, and a rule in AGENTS.md.
+- Rehearsal in the browser with real SolidWorks and scripted replies instead of Claude: the sample enclosure was built, compared (0 mm3 missing or extra), accepted and downloaded. A scripted attempt to open an outside file was refused.
+- Fixed during testing: a matching smooth part was reported as different, and reading the status file could fail while a build was writing it.
+- First paid build, approved by the founder (limit $3): the `challenge_05` bracket, from a copy of the founder's confirmed session in `outputs/workflow50/solidworks_live`. claude-opus-5-5, 10 requests, 16 tool calls, none failed, 94 seconds, $0.33 by the app's own price table (not checked against the Anthropic bill). It matches the confirmed model (0.03 mm3 missing, 0.27 mm3 extra: the script's rounded arc points) and the independent reference exactly (0 missing, 0 extra). Not accepted on the founder's behalf.
+- Not known yet: how often Claude gets a match (one build so far), the cost of harder parts, and anything about smooth shapes beyond the comparison itself (the earbud reference, re-saved by SolidWorks, is recognised as matching).
+
+## New app interface — 30 December 2026
+- Founder: "entire UI revamp for this POC to a production ready to an actual app. remove all the test POC features and tie up everything." Choices: browser tab on this PC; light, project-based look; guided flow with a quick option; also remove the CAD script editor and hide old Gemini and demo sessions. The chat results page stays.
+- New: projects home (search, rename, archive), four-step project page, settings with a free connection check, `projects.py`, shared 3D viewer. Removed: mock modes, sample drawing, mouse demos, `loft_proposal.py`, JSON and script editors, `app.js`. The three standard assumption notes were reworded in plain language.
+- Browser rehearsal on copies of the saved projects, with scripted replies instead of Claude and SolidWorks (nothing sent or billed): new project, measuring, part check, review, failed and successful change request, confirm and build, model, SolidWorks panel with acceptance and download, old Gemini, mock-era and mouse sessions by link, a failed build, app stopped while a page was open, narrow window.
+- Fixed in that rehearsal: the 3D view opened too close, the measuring tool cut off the bottom of the drawing, and overlapping component labels.
+- Tests: 530 in total. Full run: 529 passed; one test still looked for the chat link in the old page. It was corrected and passes, with the other tests of the pages changed last.
+- Not done: a real Claude request through the new interface, checks in other browsers, keyboard placement in the measuring tool. The model step still says outline comparison only; it is not proof of a correct part.

@@ -12,6 +12,7 @@ import tempfile
 from pydantic import ValidationError
 
 from .interpretation import Evidence, Interpretation, InterpretationProvider, MockProvider, ReviewItem, read_drawing
+from .ai_common import ProposalRejected
 from .ir import ordered_features, parse_spec
 
 MAX_JSON_BYTES = 1_000_000
@@ -155,11 +156,15 @@ def revise_session(path: Path, geometry_ir: dict, answers: dict[str, str] | None
                             if pointer_value(proposal.geometry_ir, questions[key].field_pointer)
                             == pointer_value(geometry_ir, questions[key].field_pointer)}
         retained_answers.update(answers)
+        geometry_changed = proposal.geometry_ir != geometry_ir
+        proposal.assumptions = [a for a in proposal.assumptions if not a.item_id.startswith(CHANGE_PREFIX)
+                                or pointer_value(proposal.geometry_ir, a.field_pointer) == pointer_value(geometry_ir, a.field_pointer)]
         proposal.geometry_ir = geometry_ir
         if replacement_assumptions is not None:
             proposal.assumptions = list(replacement_assumptions)
-        proposal.evidence = [e for e in proposal.evidence if e.source != "user_correction"] + [
-            Evidence(field_pointer="/", source="user_correction", description="User supplied corrected Geometry IR; this revision requires new review and confirmation.")]
+        if geometry_changed:  # saving answers alone is not a geometry correction
+            proposal.evidence = [e for e in proposal.evidence if e.source != "user_correction"] + [
+                Evidence(field_pointer="/", source="user_correction", description="User supplied corrected Geometry IR; this revision requires new review and confirmation.")]
         if correction_note is not None:
             proposal.summary = "CORRECTED PROPOSAL: " + correction_note
             proposal.assumptions.append(ReviewItem(
@@ -240,6 +245,128 @@ def _generate_session(path: Path, output: Path, attempt: dict) -> dict:
     return report
 
 
+OVERALL = {"width_mm": "overall X width", "height_mm": "overall Y length", "depth_mm": "overall Z height"}
+CENTRE = {"center_x_mm": "bounding-box centre X", "center_y_mm": "bounding-box centre Y"}
+CHANGE_PREFIX = "repair_change_"  # review items the app adds for every value a repair changed
+
+
+def _described_sizes(folder: Path) -> dict[str, str]:
+    """Overall sizes the part description fixes: written on the drawing, measured on it, or typed by the user."""
+    try:
+        saved = json.loads((folder / "part_description.json").read_text(encoding="utf-8"))
+        overall = saved["description"]["overall"]
+        first = json.loads((folder.parent / "descriptions" / saved["description_id"] / "description.json")
+                           .read_text(encoding="utf-8"))["revisions"][0]["description"]["overall"]
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        return {name: "its origin could not be read from the part description" for name in OVERALL}  # fail closed
+    locked = {}
+    for name in OVERALL:
+        size = overall[name]
+        if size["source"] == "dimensioned":
+            locked[name] = "written on the drawing"
+        elif size["source"] == "scaled":
+            locked[name] = "measured on the drawing"
+        elif size["value_mm"] != first[name]["value_mm"]:
+            locked[name] = "typed by you in the part description"
+    return locked
+
+
+def locked_fields(connection, folder: Path) -> dict[str, str]:
+    """What a repair must not change, with the reason (founder decision, 24 Dec 2026).
+
+    Open to a repair: overall sizes Claude marked ESTIMATE, its bounding-box centre and its own shape checks.
+    Locked: sizes from the drawing, and anything the user typed in any earlier revision."""
+    interpretations = [json.loads(r[0])["interpretation"] for r in connection.execute("SELECT payload FROM revisions ORDER BY revision")]
+    now = interpretations[-1]
+    estimated = {a["field_pointer"].lstrip("/") for a in now["assumptions"] if a["text"].strip().upper().startswith("ESTIMATE")}
+    locked = {name: "not marked as an estimate" for name in OVERALL if name not in estimated}
+    locked.update(_described_sizes(folder))
+    for before, after in zip(interpretations, interpretations[1:]):
+        if not any(e["source"] == "user_correction" for e in after["evidence"]):
+            continue  # only the user's own edits; a repair never adds this evidence
+        for name in (*OVERALL, *CENTRE, "shape_checks"):
+            if before["geometry_ir"].get(name) != after["geometry_ir"].get(name):
+                locked[name] = "typed by you"
+    return {name: why for name, why in locked.items() if now["geometry_ir"].get(name) is not None or name in CENTRE}
+
+
+def shape_check_difference(old, new):
+    """Describe a shape-check change using only numbers and our own field names."""
+    if not isinstance(new, dict):
+        return "the checks were replaced with an invalid value"
+    notes = []
+    if new.get("symmetry_x") != old.get("symmetry_x"):
+        notes.append("X-symmetry requirement " + ("added" if new.get("symmetry_x") else "removed"))
+    old_sections, new_sections = old.get("sections") or [], new.get("sections")
+    if not isinstance(new_sections, list):
+        notes.append("section list missing")
+    elif len(new_sections) != len(old_sections):
+        notes.append(f"{len(old_sections)} required sections became {len(new_sections)}")
+    else:
+        changed = [s.get("y_mm") for s, t in zip(old_sections, new_sections) if s != t]
+        if changed:
+            stations = ", ".join(f"Y={y:g}" if isinstance(y, (int, float)) else "?" for y in changed[:8])
+            notes.append(f"{len(changed)} section size(s) changed at {stations}")
+    return "; ".join(notes) or "check values changed"
+
+
+def _number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def check_repair(old: dict, new: dict, locked: dict[str, str]) -> None:
+    """Refuse a repair that changes a locked value or removes a known size. Omitted checks keep the old ones."""
+    for name, label in OVERALL.items():
+        value = new.get(name)
+        if old.get(name) is None or value == old[name]:
+            continue
+        shown = f"{value:g} mm" if _number(value) else "a missing/non-numeric value"
+        if name in locked or not _number(value):
+            raise ProposalRejected(f"the repair changed the confirmed {label} from {old[name]:g} mm to {shown}. "
+                                   f"This size is locked ({locked.get(name, 'a known size cannot be removed')}). "
+                                   "If it is wrong, type the right value yourself, save, then ask again.")
+    for name, label in CENTRE.items():
+        before, after = old.get(name) or 0, new.get(name) or 0
+        if before != after and name in locked:
+            raise ProposalRejected(f"the repair moved the confirmed {label} from {before:g} mm to {after:g} mm. "
+                                   f"It is locked ({locked[name]}). Correct it yourself first if it is wrong.")
+    if old.get("shape_checks") is not None:
+        if new.get("shape_checks") is None:
+            new["shape_checks"] = old["shape_checks"]
+        elif new["shape_checks"] != old["shape_checks"] and "shape_checks" in locked:
+            raise ProposalRejected("the repair changed the confirmed shape checks ("
+                                   + shape_check_difference(old["shape_checks"], new["shape_checks"]) + "). "
+                                   f"They are locked ({locked['shape_checks']}).")
+
+
+def _checks_text(checks):
+    parts = ["symmetric about X=0"] if checks.get("symmetry_x") else []
+    for s in checks.get("sections") or []:
+        parts.append(f"Y={s.get('y_mm')}: {s.get('width_mm')} wide x {s.get('height_mm')} high")
+    return "; ".join(parts) or "none"
+
+
+def repair_changes(old: dict, new: dict) -> list[ReviewItem]:
+    """One review item per value the repair changed. Confirming needs every item accepted, so none passes unseen."""
+    items = []
+    for name, label in {**OVERALL, **CENTRE}.items():
+        before, after = old.get(name), new.get(name)
+        if name in CENTRE:
+            before, after = before or 0, after or 0
+        if before is not None and before != after:
+            shown = f"{after:g} mm" if _number(after) else "no value"
+            items.append(ReviewItem(item_id=CHANGE_PREFIX + name, field_pointer="/" + name,
+                                    text=f"CHANGED BY THE REPAIR: {label} from {before:g} mm to {shown}."))
+    a, b = old.get("shape_checks"), new.get("shape_checks")
+    if a is not None and a != b:
+        items.append(ReviewItem(item_id=CHANGE_PREFIX + "shape_checks", field_pointer="/shape_checks", text=(
+            f"CHANGED BY THE REPAIR: shape checks ({shape_check_difference(a, b)}). "
+            f"Before: {_checks_text(a)}. Now: {_checks_text(b if isinstance(b, dict) else {})}.")[:2000]))
+    return items
+
+
 def append_provider_revision(path: Path, expected_revision: int, expected_digest: str,
                             proposal: Interpretation) -> dict:
     """Append a complete AI repair, never reuse consent or overwrite history."""
@@ -248,23 +375,25 @@ def append_provider_revision(path: Path, expected_revision: int, expected_digest
         connection.execute("BEGIN IMMEDIATE")
         current = _review(connection)
         if current["revision"] != expected_revision or current["digest"] != expected_digest:
-            raise ValueError("Review changed during the Gemini request; repair was not applied. Review the latest version.")
+            raise ValueError("Review changed during the AI request; repair was not applied. Review the latest version.")
         old_ir, new_ir = current["interpretation"]["geometry_ir"], proposal.geometry_ir
         if new_ir.get("schema_version") != "4":
             raise ValueError("AI repair must remain an experimental CAD script proposal.")
-        for name in ("width_mm","height_mm","depth_mm"):
-            if old_ir.get(name) is not None and new_ir.get(name)!=old_ir[name]:
-                raise ValueError("AI repair changed a required overall dimension; no revision applied.")
-        if old_ir.get("shape_checks") is not None:
-            if new_ir.get("shape_checks") not in (None,old_ir["shape_checks"]):
-                raise ValueError("AI repair changed required shape checks; no revision applied.")
-            new_ir["shape_checks"]=old_ir["shape_checks"]
+        check_repair(old_ir, new_ir, locked_fields(connection, path.resolve().parent))
+        # Compare with what the user last confirmed (or first saw), so that a change in an unconfirmed
+        # repair is still shown after the next one. The reply's own copies of these items are dropped.
+        seen = connection.execute("SELECT max(revision) FROM decisions WHERE status='confirmed'").fetchone()[0] or 1
+        baseline = json.loads(connection.execute("SELECT payload FROM revisions WHERE revision=?", (seen,)).fetchone()[0])
+        proposal.assumptions = [a for a in proposal.assumptions if not a.item_id.startswith(CHANGE_PREFIX)]
+        proposal.assumptions += repair_changes(baseline["interpretation"]["geometry_ir"], new_ir)
+        proposal = Interpretation.model_validate(proposal.model_dump())
         source = read_drawing(Path(current["source_drawing"]["path"]))
         if source.sha256 != current["source_drawing"]["sha256"]:
             raise ValueError("Source drawing changed; repair was not applied.")
-        if (proposal.geometry_ir.get("code") == current["interpretation"]["geometry_ir"].get("code")
+        # Right code with only a wrong check or estimate is a real repair: the value change is shown for acceptance.
+        if (new_ir.get("code") == old_ir.get("code") and not repair_changes(old_ir, new_ir)
                 and not proposal.questions):
-            raise ValueError("Gemini returned unchanged CAD code; no repair revision was created.")
+            raise ValueError("The AI returned unchanged CAD code; no repair revision was created.")
         payload = {"interpretation":proposal.model_dump(mode="json"), "answers":{}}
         connection.execute("INSERT INTO revisions VALUES (?,?,?)", (expected_revision+1,canonical(payload),digest(payload)))
     return review_session(path)

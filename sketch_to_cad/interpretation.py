@@ -21,7 +21,7 @@ class Evidence(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
     field_pointer: str = Field(min_length=1, max_length=200)
     description: str = Field(min_length=1, max_length=2000)
-    source: Literal["mock_fixture", "user_correction", "gemini_vision", "claude_vision", "design_proposal", "cad_validation"]
+    source: Literal["mock_fixture", "user_correction", "gemini_vision", "claude_vision", "design_proposal", "cad_validation", "sketch_measurement", "part_description"]
 
 
 class Interpretation(BaseModel):
@@ -30,7 +30,7 @@ class Interpretation(BaseModel):
     summary: str = Field(min_length=1, max_length=2000)
     geometry_ir: dict[str, Any]
     evidence: list[Evidence] = Field(max_length=100)
-    assumptions: list[ReviewItem] = Field(max_length=32)
+    assumptions: list[ReviewItem] = Field(max_length=40)  # Claude's own, plus the notes the app adds
     questions: list[ReviewItem] = Field(max_length=32)
 
     @model_validator(mode="after")

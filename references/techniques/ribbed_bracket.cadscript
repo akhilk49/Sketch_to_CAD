@@ -1,0 +1,18 @@
+# Flat plate with an upright wall and a central triangular rib between them
+# envelope: {"width_x_mm": 58, "length_y_mm": 46, "height_z_mm": 42}
+w = 58
+ly = 46
+h = 42
+t = 6         # plate and upright thickness
+rib_t = 5
+rib_y = 30    # rib reach along the plate
+rib_z = 28    # rib reach up the wall
+plate = cq.Workplane("XY").box(w, ly, t, centered=(True, True, False))
+wall = cq.Workplane("XY").box(w, t, h, centered=(True, True, False)).translate((0, t / 2 - ly / 2, 0))
+yw = t - ly / 2    # inner face of the upright
+# In the YZ plane the sketch coordinates are (y, z), and both=True centres the rib on X=0.
+# The outline goes 1 mm into the plate and the wall, so the union has real overlap.
+# The sloping edge still starts and ends exactly on their faces.
+rib = (cq.Workplane("YZ").polyline([(yw + rib_y, t), (yw, t + rib_z), (yw - 1, t + rib_z),
+       (yw - 1, t - 1), (yw + rib_y, t - 1)]).close().extrude(rib_t / 2, both=True))
+result = plate.union(wall).union(rib)

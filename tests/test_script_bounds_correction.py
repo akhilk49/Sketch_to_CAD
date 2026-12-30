@@ -1,4 +1,5 @@
 """Regression of the founder's real failed mouse proposal, tested offline."""
+import math
 import json
 from pathlib import Path
 import sqlite3
@@ -11,7 +12,7 @@ from fastapi.testclient import TestClient
 from sketch_to_cad.engine import export_bundle
 from sketch_to_cad.ir import parse_spec
 from sketch_to_cad.interpretation import Interpretation, ReviewItem
-from sketch_to_cad.gemini_script_provider import normalize_script_response, script_prompt, script_response_schema
+from sketch_to_cad.script_prompt import normalize_script_response, script_prompt, script_response_schema
 from sketch_to_cad.review_workflow import create_session, revise_session, confirm_session, generate_session
 from sketch_to_cad.script_validation import validate_script_shape
 from sketch_to_cad.showcase import create_app
@@ -180,16 +181,19 @@ def test_correction_of_identically_saved_bad_code_needs_fresh_consent(tmp_path):
 
 
 def test_prompt_states_orientation_construction_and_check_placement_rules():
-    from sketch_to_cad.gemini_repair import GeminiRepairProvider
+    from sketch_to_cad.claude_provider import ClaudeRepairProvider
     prompt = script_prompt()
-    assert "front MUST be at +Y" in prompt and "scroll wheel and buttons" in prompt
+    assert "FRONT end MUST" in prompt and "be at +Y" in prompt and "scroll wheel and buttons" in prompt
+    # Labelled orthographic views use drafting directions (rough-benchmark orientation losses, 3 Dec 2026).
+    assert "FRONT is\nseen from -Y" in prompt and "TOP is seen\nfrom +Z" in prompt and "RIGHT SIDE is seen from\n+X" in prompt
+    assert "never swap X and Y" in prompt and "Never mirror or\nrotate a view" in prompt
     assert "for y, w, h in rows" in prompt and "len() is not available" in prompt
     assert "cq.Edge.makeEllipse" in prompt and "overshoots" in prompt
     assert "measure the FINAL solid" in prompt and "outside every feature's Y extent" in prompt
     for leaked in ("65", "120", "8 x 22", "22 mm"):
         assert leaked not in prompt  # no mouse dimensions are injected
-    repair = GeminiRepairProvider.request_prompt(SimpleNamespace(context={}))
-    assert "move or resize the FEATURE" in repair and "never alter the checks" in repair
+    repair = ClaudeRepairProvider.request_prompt(SimpleNamespace(context={}))
+    assert "move or resize the FEATURE" in repair and "Never drop or change a check only to get past an error" in repair
 
 
 def test_prompt_loop_example_is_valid_in_the_restricted_language():
@@ -384,10 +388,72 @@ def test_ai_reply_may_declare_datum_and_null_means_centred():
 
 
 def test_repair_cannot_move_the_reviewed_datum():
-    from sketch_to_cad.gemini_repair import finish_repair_proposal
+    from sketch_to_cad.ai_repair import finish_repair_proposal
     old = {"previous_interpretation": {"geometry_ir": {"width_mm": 40, "height_mm": 20, "depth_mm": 10, "center_x_mm": -5}}}
     raw = {"summary": "s", "geometry_ir": {"width_mm": 40, "height_mm": 20, "depth_mm": 10, "center_x_mm": 0,
                                            "plan": "p", "code": OFFSET_PART},
            "evidence": [], "assumptions": [], "questions": []}
     with pytest.raises(ValueError, match="moved the confirmed bounding-box centre X from -5 mm to 0 mm"):
         finish_repair_proposal(normalize_script_response(json.dumps(raw), "SIMULATED"), old, "x:y")
+
+
+TILTED_HEAD = """t = math.radians(25)
+d = cq.Vector(-math.sin(t), 0, math.cos(t))
+u = cq.Vector(math.cos(t), 0, math.sin(t))
+rows = [[-7.0, 2.5, 3.0], [-5.0, 5.0, 5.6], [-2.5, 6.6, 7.2], [0.0, 7.0, 7.6], [2.5, 6.6, 7.2], [5.0, 5.0, 5.6], [7.0, 2.5, 3.0]]
+wires = []
+for i in range(7):
+    r = rows[i]
+    c = cq.Vector(-r[0] * math.sin(t), 0, 20 + r[0] * math.cos(t))
+    wires.append(cq.Wire.assembleEdges([cq.Edge.makeEllipse(r[1], r[2], pnt=c, dir=d, xdir=u)]))
+result = cq.Workplane("XY").newObject([cq.Solid.makeLoft(wires, False)])
+"""
+
+
+def test_prompt_tilted_smooth_loft_recipe_runs_and_matches_predicted_extents():
+    """The smooth-shape recipe in the prompt is valid restricted code, stays smooth, and its
+    per-section extent formula (centre +/- a*cos t in X, +/- a*sin t in Z) predicts the real
+    bounds within the 0.05 mm tolerance (measured 0.038 mm between sections)."""
+    import math
+    from sketch_to_cad.script_language import Interpreter, validate_script
+    prompt = script_prompt()
+    assert "SMOOTH PRODUCT SHAPES" in prompt and "Never switch to a ruled loft" in prompt
+    validate_script(TILTED_HEAD)
+    ran = Interpreter().run(TILTED_HEAD)
+    solid = ran.val() if hasattr(ran, "val") else ran
+    assert solid.isValid() and len(solid.Faces()) <= 3       # one smooth side face plus two end caps
+    t = math.radians(25)
+    rows = [(-7.0, 2.5), (-5.0, 5.0), (-2.5, 6.6), (0.0, 7.0), (2.5, 6.6), (5.0, 5.0), (7.0, 2.5)]
+    xs = [(-s * math.sin(t)) + k * a * math.cos(t) for s, a in rows for k in (-1, 1)]
+    zs = [(20 + s * math.cos(t)) + k * a * math.sin(t) for s, a in rows for k in (-1, 1)]
+    box = solid.BoundingBox()
+    assert box.xmax == pytest.approx(max(xs), abs=0.05) and box.xmin == pytest.approx(min(xs), abs=0.05)
+    assert box.zmax == pytest.approx(max(zs), abs=0.05) and box.zmin == pytest.approx(min(zs), abs=0.05)
+    assert box.ymax == pytest.approx(7.6, abs=0.02)
+
+
+def test_bounds_error_points_at_section_extents_before_smoothness():
+    spec = SimpleNamespace(center_x_mm=0, center_y_mm=0, width_mm=13.3, height_mm=16, depth_mm=10)
+    shape = cq.Workplane("XY").box(14.8, 16, 10, centered=(True, True, False)).val()
+    with pytest.raises(ValueError, match="recompute each section's own extent"):
+        validate_script_shape(shape, spec)
+
+
+def test_section_height_is_the_slices_own_z_extent_not_measured_from_the_base():
+    """Founder session 3d5e16e8: an earbud head slice at Y=0 spans Z 11..28.2 (17.2 tall). The check used
+    to demand Z 0..17.2 and could never pass. Height is now the slice's own top minus bottom."""
+    from sketch_to_cad.script_validation import validate_script_shape
+    from sketch_to_cad.script_language import Interpreter
+    code = ("result=cq.Workplane('XY').box(6,6,12,centered=(True,True,False))"
+            ".union(cq.Workplane('XY').sphere(8.6).translate((0,0,19.6)))")
+    result = Interpreter().run(code)
+    shape = result.val() if hasattr(result, 'val') else result
+    def spec(height):
+        return parse_spec(json.dumps({"schema_version": "4", "operation": "cad_script", "units": "mm",
+                                      "coordinate_system": "xy_centered_z_positive", "width_mm": 17.2, "height_mm": 17.2,
+                                      "depth_mm": 28.2, "plan": "raised slice", "code": code,
+                                      "shape_checks": {"symmetry_x": True, "sections": [   # Y=5 misses the stem block
+                                          {"y_mm": 5, "width_mm": 2 * math.sqrt(8.6**2 - 25), "height_mm": height}]}}))
+    assert all(s["verified"] for s in validate_script_shape(shape, spec(2 * math.sqrt(8.6**2 - 25)))["reviewed_sections"])
+    with pytest.raises(ValueError, match=r"Y=5\.0 do not match .*expected width"):
+        validate_script_shape(shape, spec(10.0))

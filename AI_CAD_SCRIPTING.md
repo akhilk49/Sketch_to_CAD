@@ -1,4 +1,13 @@
-# Experimental Gemini CAD scripting
+# Experimental AI CAD scripting
+
+> **30 December 2026: the interface was rebuilt.** Use SHOWCASE.md for the current steps; button names
+> below are from the old prototype, and the script can no longer be edited by hand in the app.
+
+> **7 December 2026: Gemini was removed from the prototype** (founder decision). This mode now runs
+> with Claude only (`claude_provider.py`); the shared prompt, schema and parser live in
+> `script_prompt.py` and the repair loop in `ai_repair.py`. Gemini sessions and results described
+> below are history: those sessions still open and build but cannot be AI-repaired.
+
 
 **Visual review update:** founder generated revision 3 and rejected its resemblance to the source. Passing dimensions/STEP/STL did not establish drawing fidelity. A new **revision 4** is a manual, silhouette-guided engineering rebuild with paired elliptical sections, rounded planform, rear-biased dome, lower front, cosmetic button grooves and a proposed lower 8×22 wheel. It is not an autonomous Gemini reconstruction, exact surface match or accepted result. Actual CAD view sheet: `outputs/mouse_shape_review/revision4_actual_views.png`. Reference exports: `outputs/mouse_visual_revision4_checked_reference/`. Fresh updated showcase is running on loopback port **8768**, with [revision 4 review here](http://127.0.0.1:8768/?session=adc12f99e86b481e872fd16fe739771a). Revision 4 remains unconfirmed. The earlier revision 3 repair below is historical and was visually rejected.
 
@@ -39,7 +48,7 @@ Scripts are parsed into Python AST and **interpreted by trusted code, never pass
 
 Scripts may keep a drawing's own datum: the reviewed optional `center_x_mm` / `center_y_mm` give the centre of the overall bounding box (default 0 = centred), and bounds, section and symmetry checks use it. Keyword arguments are checked against the real CadQuery signatures before review, so a guessed name such as `center=` for `makeEllipse` becomes a blocker listing the valid names instead of failing after Generate. The prompt includes the exact parameter names for every allowed call. Supported language: simple assignments, numeric arithmetic (+ − × ÷), list/tuple literals, integer indexing, bounded for loops, list append, limited math functions and approved CAD constructors/methods. The exact allowlists are in `script_language.py`. Output is one shape assigned to `result`.
 
-Limits: 32 KB source, 4096 AST nodes, 256 items per collection, 256 function/CAD calls, 10000 interpreter steps, finite numbers within ±10000. Reviewed overall dimensions are bounded to 1000 mm. Scripts run in a fresh process with Python isolated mode, a private temporary working directory and an environment allowlist that omits API keys and user application variables. Standard output/error are suppressed. A backend lock permits one script worker at a time.
+Limits: 32 KB source, 4096 AST nodes, 256 items per collection, 1024 function/CAD calls, 50000 interpreter steps (raised from 256/10000 on 2 Dec 2026 by founder decision after a legitimate table-driven script needed ~10800 steps and its exact-arc version ~541 calls; the worker's Job Object time/memory limits are unchanged), finite numbers within ±10000. Reviewed overall dimensions are bounded to 1000 mm. Scripts run in a fresh process with Python isolated mode, a private temporary working directory and an environment allowlist that omits API keys and user application variables. Standard output/error are suppressed. A backend lock permits one script worker at a time.
 
 On Windows the worker establishes a Job Object **before importing CAD or interpreting the script**, with 2 GiB committed process memory, 60 seconds process CPU time and one active process. Failure to establish limits refuses execution. The parent enforces a 90-second wall timeout and kills/waits for a timed-out worker. Unix workers use resource limits (3 GiB address space, 60 CPU seconds, 100 MiB file size); that path has not been verified on this Windows project. Exports are limited to 100 MiB per file after execution. Temporary output is cleaned up on failure. Python isolated mode and environment stripping also reduce accidental dependency on the user's shell configuration.
 
@@ -80,3 +89,70 @@ The founder session `f0e06a088edd4b00a73e16281f58cb67` now has a proposed revisi
 Review the changed section values and plan, tick acceptance, Confirm interpretation, then Generate CAD. Do not Analyze again for this correction: no new API request is needed. Saved session links now survive browser refresh/server restart by reloading the SQLite review and drawing; no generation or API call occurs on restoration. Earlier exports are not automatically restored into the preview.
 
 Updated regression result: **303 passed in 50.00 seconds**, plus successful offline browser session restoration/refresh with generation disabled for an unconfirmed revision. No additional Gemini request was made for this diagnosis or correction. The founder's saved response demonstrates transport/schema use but its rejected geometry is not successful drawing reconstruction or accepted CAD.
+
+## Smooth product shapes (7 December 2026)
+
+Founder asked to work on freeform shapes after a Claude session on an earbud tutorial sheet
+(`f9fd1cc2`) produced a banded vase-on-a-stick. Diagnosis from that session: the upload was
+531 × 376 px, the sheet does not define the head's 3D form (Claude asked for the head depth and
+the 65° rotation and got no answers), revision 3 failed the size check because its own section
+table reached X 7.4 against a 6.65 half-width (station centre 1.0 + semi-axis 6.4), and the
+repair wrongly blamed smooth-loft overshoot and switched to a ruled loft, which made the bands.
+
+Measured (local, no AI request):
+- A smooth loft through 5-13 evenly spaced exact ellipses with one widest section stays within
+  0.02 mm of the sections' own extents; about 0.04 mm when the sections are tilted.
+- Two EQUAL neighbouring widest sections bulge about 0.1 mm beyond them (challenge 10: b 7.8 at
+  two stations, real Y 7.905). A flat cut through the body sets the extreme where it cuts.
+- `cq.Solid.makeSphere(r)` is only the upper hemisphere unless `angleDegrees1=-90`.
+- A pocket whose cutter starts exactly on a curved surface leaves an STL that no mesh setting can
+  close; a cutter starting 0.5 mm outside meshes cleanly.
+- A sphere tip leaves one zero-area pole triangle; on a ~43 mm part a 0.01 mm mesh tolerance loses
+  0.13 % of the volume (the STL check allows 0.1 %).
+
+Changes:
+- Prompt: new SMOOTH PRODUCT SHAPES block (smooth lofts through exact sections, never ruled just
+  to pass the size check, check each section's extent first, one widest section, tilted-section
+  recipe with extent formula, spheroid extents, joining a head to a stem, full-sphere tips,
+  cutters start 0.5 mm outside). The size-check error now says to recompute section extents first.
+- Worker: STL mesh tolerance is 0.01 mm, finer for small parts (1e-4 × bounding-box diagonal,
+  min 0.001 mm; never coarser), and exactly collapsed triangles are removed under the same rule the
+  profile engine already uses. All STL checks are unchanged. The report records both.
+- Challenge 10 (`scripts/create_challenge_10.py`): a generic earbud, fully defined by a head
+  section table along a 55° axis, stem, speaker face, mesh recess and sensor window. Reference:
+  one valid solid, no self-intersection, STEP round trip, nine feature probes; volume
+  2,535.012 mm³ is CAD-derived (smooth lofts have no analytic volume).
+- Tests: the tilted recipe runs in the restricted language and its extent formula holds; an earbud
+  with a sphere tip and pocket exports through the real worker with a closed mesh; the size-check
+  message. No AI request was made; whether Claude now builds smoother shapes is not yet measured.
+
+Live result (founder approved "Yes, run it", 7 Dec 2026): one Claude Opus 5.5 request on
+challenge_10.png, no repair (12,809 input / 6,097 output tokens, 55 s). The script built first
+time in the limited worker and matched the reference exactly: size error 0 on every axis, volume
+ratio 1.000, IoU 1.0000. It used the new guidance: a smooth loft of tilted exact ellipses, a
+full-sphere tip (angleDegrees1=-90), and cutters that start outside the surface; its plan even
+predicted the 0.1 mm bulge from the two equal widest sections. One question (flat recess floor),
+already answered by the drawing. Small wording slip in its plan ("datum at the stem tip"); the code
+keeps the drawing's datum. This is a fully defined drawing: it shows the smooth-shape pipeline works
+when the 3D form is specified, not that Claude can infer an undefined freeform shape. Output:
+`outputs/challenge_runs/challenge_10_v1/`.
+
+**Challenge 10 REV B (same day).** The founder rejected REV A as not resembling their earbud sheet:
+REV A was our own tilted-egg design, not taken from the sheet. REV B traces the sheet's main
+(speaker-side) view: 13 × 18 head, 8 × 5 stem centred 9 right of the head, 21 below the head,
+straight outer stem side 25, a smooth swept loft from the head's outer edge into the stem, a flat
+65° speaker face with an oval mesh pocket and a vent, and a stem side strip (depths estimated; shell,
+mesh holes, rear slot and bottom grille omitted). The REV A live result above does not apply to
+REV B, which has not yet been run with Claude.
+
+REV B live result: after one network failure, Claude (12,809 / 15,481 tokens) rebuilt REV B faithfully.
+Its export was first refused by the worker-vs-STEP volume check (1.09e-8 relative against 1e-8; the
+hand-built reference shows the same 1.27e-8). Founder approved 1e-6 for that first STEP save only.
+Re-exported with no new request: all checks pass; size error 0, volume ratio 1.00006, IoU 0.99994.
+
+## Checks and prompt after the 50-drawing test (24 December 2026)
+
+- A `shape_checks` section compares the slice's own X width and Z height (0.1 mm). It no longer requires the slice to be centred on the part; `symmetry_x` still pins the position when the part is symmetric.
+- Repeated review IDs in a reply are renamed, and echoed copies of the app's three standard notes are dropped, so a paid reply is not lost for that.
+- The overall size includes everything that sticks out.
+- 3D sketches use the drafting frame (left visible side = front, -Y; right visible side = +X). Only unlabelled flat views with an obvious forward end put it at +Y. Mirroring is named as always wrong.

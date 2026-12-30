@@ -168,6 +168,14 @@ def validate_script(source: str) -> ast.Module:
     return tree
 
 
+# Work caps for one script run. Founder raised them on 2 Dec 2026 (from 10000 steps / 256
+# calls) after a legitimate table-driven script needed ~10800 steps, then calls to 1024 when
+# an exact-arc version of the same part needed ~541 calls; the separate worker's Job Object
+# time/memory limits are unchanged and still bound real cost.
+MAX_STEPS = 50000
+MAX_CALLS = 1024
+
+
 class Interpreter:
     def __init__(self):
         self.variables = {}
@@ -176,7 +184,7 @@ class Interpreter:
 
     def checked(self, value):
         if isinstance(value, (int, float)) and (not math.isfinite(value) or abs(value) > 10000):
-            raise ValueError("Script numeric value exceeds finite ±10000 limits.")
+            raise ValueError(f"Script numeric value {value:g} exceeds finite ±10000 limits (intermediate results count too).")
         if isinstance(value, str) and len(value) > 256:
             raise ValueError("Script string exceeds 256 characters.")
         if isinstance(value, (list, tuple, range)) and len(value) > 256:
@@ -185,7 +193,7 @@ class Interpreter:
 
     def tick(self):
         self.steps += 1
-        if self.steps > 10000:
+        if self.steps > MAX_STEPS:
             raise ValueError("Script instruction budget exceeded.")
 
     def expression(self, node):
@@ -226,7 +234,7 @@ class Interpreter:
     def call(self, node):
         import cadquery as cq
         self.calls += 1
-        if self.calls > 256:
+        if self.calls > MAX_CALLS:
             raise ValueError("Script CAD/function call budget exceeded.")
         args = [self.expression(n) for n in node.args]
         kwargs = {n.arg: self.expression(n.value) for n in node.keywords}
@@ -261,8 +269,16 @@ class Interpreter:
 
     def statements(self, nodes):
         for node in nodes:
+            try:
+                self.statement(node)
+            except Exception as error:  # name the script line, so a fix needs no guessing (CAD kernel errors included)
+                if str(error).startswith("Line "):
+                    raise
+                raise ValueError(f"Line {node.lineno}: {error or type(error).__name__}") from None
+
+    def statement(self, node):
             self.tick()
-            if isinstance(node, ast.Import): continue  # Namespaces are resolved explicitly.
+            if isinstance(node, ast.Import): return  # Namespaces are resolved explicitly.
             if isinstance(node, ast.Assign): self.variables[node.targets[0].id] = self.expression(node.value)
             elif isinstance(node, ast.Expr): self.expression(node.value)
             elif isinstance(node, ast.For):

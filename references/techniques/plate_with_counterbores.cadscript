@@ -1,0 +1,9 @@
+# Plate with through holes and flat-bottomed counterbores cut from the top
+# envelope: {"width_x_mm": 70, "length_y_mm": 50, "height_z_mm": 12}
+plate = cq.Workplane("XY").box(70, 50, 12, centered=(True, True, False))
+for x in [-25, 25]:
+    for y in [-15, 15]:
+        hole = cq.Workplane("XY").center(x, y).circle(3).extrude(14).translate((0, 0, -1))
+        bore = cq.Workplane("XY", origin=(x, y, 8)).circle(5.5).extrude(6)
+        plate = plate.cut(hole).cut(bore)
+result = plate

@@ -1,0 +1,10 @@
+# Hollow box with an even wall all round and one open side (the +Y side)
+# envelope: {"width_x_mm": 56, "length_y_mm": 32, "height_z_mm": 24}
+wall = 2.5
+corner = 6    # must be larger than wall, so the inner corners keep a radius
+box = cq.Workplane("XY").box(56, 32, 24, centered=(True, True, False))
+# Round the outside first; shell then offsets the rounds and keeps the wall even.
+box = box.edges("|Y").fillet(corner)
+# The selected face is removed to become the opening.
+# Negative thickness goes inward; positive would grow the outside beyond the envelope.
+result = box.faces(">Y").shell(-wall)

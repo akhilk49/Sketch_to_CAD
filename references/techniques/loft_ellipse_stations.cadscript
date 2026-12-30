@@ -1,0 +1,16 @@
+# Smooth tapering body lofted along Y through seven exact elliptical sections
+# envelope: {"width_x_mm": 38, "length_y_mm": 60, "height_z_mm": 26}
+# Each row: y, X semi-axis, Z semi-axis. Stations are evenly spaced and change gradually.
+# Only ONE row is widest: two equal widest neighbours make a smooth loft bulge past them.
+rows = [[-30, 11, 7.5], [-20, 15, 10], [-10, 18, 12.2], [0, 19, 13],
+        [10, 17.5, 12], [20, 14, 9.8], [30, 10, 7]]
+axis_z = 13   # equals the largest Z semi-axis, so the underside touches Z=0
+wires = []
+for i in range(7):
+    row = rows[i]
+    # Exact ellipses hit their stated size; splines through points overshoot.
+    edge = cq.Edge.makeEllipse(row[1], row[2], pnt=cq.Vector(0, row[0], axis_z),
+                               dir=cq.Vector(0, -1, 0), xdir=cq.Vector(1, 0, 0))
+    wires.append(cq.Wire.assembleEdges([edge]))
+# The end sections stay finite, which gives small flat caps instead of a collapsed point.
+result = cq.Workplane("XY").newObject([cq.Solid.makeLoft(wires, False)])

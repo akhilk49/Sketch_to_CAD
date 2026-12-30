@@ -1,0 +1,16 @@
+# Hollow round housing with a closed floor and a bore through one side wall into the cavity
+# envelope: {"width_x_mm": 52, "length_y_mm": 52, "height_z_mm": 34}
+ro = 26       # outer radius
+wall = 4
+floor = 5
+h = 34
+bore_r = 5
+bore_z = 20   # bore axis height
+outer = cq.Workplane("XY").circle(ro).extrude(h)
+# The inner solid starts at the floor and runs 1 mm past the top,
+# so no zero-thickness skin is left across the opening.
+inner = cq.Workplane("XY", origin=(0, 0, floor)).circle(ro - wall).extrude(h - floor + 1)
+# The YZ plane normal is +X. Start the bore on the axis, inside the cavity, and end it
+# outside the wall: starting at -ro would also cut the opposite wall.
+bore = cq.Workplane("YZ", origin=(0, 0, bore_z)).circle(bore_r).extrude(ro + 2)
+result = outer.cut(inner).cut(bore)

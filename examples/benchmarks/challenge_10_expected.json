@@ -1,0 +1,207 @@
+{
+  "part": "In-ear earbud, one smooth solid (Challenge 10 REV B, shape from the founder's sheet)",
+  "units": "mm",
+  "level": "full",
+  "datum": "X0 at the head centre line, Y0 at the head's mid-depth, Z = 0 at the stem bottom",
+  "source": "main (speaker-side) view of the founder's earbud sheet, ~2.5 px/mm, rounded; depths estimated",
+  "head_ellipsoid": {
+    "x": 0.0,
+    "z": 30.0,
+    "w": 13.0,
+    "d": 15.0,
+    "h": 18.0
+  },
+  "sweep_sections_z_cx_a_b": [
+    [
+      22.0,
+      9.0,
+      4.0,
+      2.5
+    ],
+    [
+      24.5,
+      3.852,
+      9.148,
+      6.695
+    ],
+    [
+      26.5,
+      3.381,
+      9.519,
+      7.542
+    ],
+    [
+      28.5,
+      2.92,
+      9.48,
+      7.923
+    ],
+    [
+      30.5,
+      2.43,
+      9.07,
+      7.923
+    ],
+    [
+      32.5,
+      1.903,
+      8.297,
+      7.552
+    ],
+    [
+      34.5,
+      1.31,
+      7.09,
+      6.759
+    ],
+    [
+      36.5,
+      0.727,
+      5.373,
+      5.386
+    ],
+    [
+      38.0,
+      0.336,
+      3.464,
+      3.602
+    ],
+    [
+      38.8,
+      0.244,
+      1.756,
+      1.738
+    ]
+  ],
+  "head_bottom_sections_z_cx_a_b": [
+    [
+      21.0,
+      0.0,
+      0.8,
+      0.9
+    ],
+    [
+      22.5,
+      0.0,
+      3.593,
+      4.146
+    ],
+    [
+      25.0,
+      0.0,
+      5.405,
+      6.236
+    ],
+    [
+      27.5,
+      0.0,
+      6.244,
+      7.205
+    ],
+    [
+      30.0,
+      0.0,
+      6.5,
+      7.5
+    ],
+    [
+      32.5,
+      0.0,
+      6.244,
+      7.205
+    ],
+    [
+      35.0,
+      0.0,
+      5.405,
+      6.236
+    ],
+    [
+      37.5,
+      0.0,
+      3.593,
+      4.146
+    ],
+    [
+      38.6,
+      0.0,
+      1.916,
+      2.211
+    ]
+  ],
+  "stem": {
+    "x": 9.0,
+    "w": 8.0,
+    "d": 5.0,
+    "z_top": 25.0,
+    "r_bottom": 1.5
+  },
+  "speaker_face": {
+    "point": [
+      0.0,
+      -4.6,
+      30.0
+    ],
+    "tilt_deg": 65.0
+  },
+  "mesh_pocket": {
+    "x": 0.0,
+    "up": -1.6,
+    "a": 2.0,
+    "b": 2.7,
+    "depth": 0.4
+  },
+  "vent_slot": {
+    "x": 0.0,
+    "up": 3.6,
+    "w": 2.0,
+    "l": 3.2,
+    "depth": 0.4
+  },
+  "stem_strip": {
+    "z0": 5.4,
+    "z1": 16.4,
+    "w": 1.2,
+    "depth": 0.3
+  },
+  "omitted": [
+    "0.5 mm hollow shell",
+    "mesh holes",
+    "rear slot",
+    "bottom grille"
+  ],
+  "reference": {
+    "bounds_mm": [
+      [
+        -6.65,
+        13.57
+      ],
+      [
+        -6.96,
+        7.97
+      ],
+      [
+        -0.0,
+        38.8
+      ]
+    ],
+    "center_x_mm": 3.46,
+    "center_y_mm": 0.5,
+    "volume_mm3": 3254.3139881400116,
+    "volume_note": "CAD-derived (smooth loft volume is not analytic)",
+    "feature_probes": {
+      "speaker face cut (0.3 in front of the face)": "out",
+      "head behind the face (0.6 deep)": "in",
+      "mesh pocket open (0.2 deep)": "out",
+      "below the mesh pocket (0.6 deep)": "in",
+      "vent slot open (0.2 deep)": "out",
+      "below the vent (0.6 deep)": "in",
+      "stem strip open (X 12.85, Z 11)": "out",
+      "stem below the strip (X 12.5, Z 11)": "in",
+      "stem bottom corner rounded (X 12.9, Z 0.1)": "out",
+      "stem bottom (X 9, Z 0.1)": "in",
+      "rounded head underside (X -1, Z 21.5)": "in",
+      "gap between head and stem (X 3, Z 20.5)": "out"
+    }
+  }
+}

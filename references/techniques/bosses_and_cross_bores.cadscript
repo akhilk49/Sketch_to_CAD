@@ -1,0 +1,20 @@
+# Hollow open-top box with round bosses on two opposite walls and one aligned bore through both
+# envelope: {"width_x_mm": 74, "length_y_mm": 44, "height_z_mm": 32}
+bx = 62       # box width without bosses
+by = 44
+h = 32
+wall = 4
+boss_r = 10
+boss_out = 6  # boss length outside the wall
+bore_r = 5.5
+axis_z = 17
+body = cq.Workplane("XY").box(bx, by, h, centered=(True, True, False))
+for s in [-1, 1]:
+    # Start each boss 2 mm inside the wall: real overlap, not just touching faces.
+    boss = cq.Workplane("YZ", origin=(s * (bx / 2 - 2), 0, axis_z)).circle(boss_r).extrude(s * (boss_out + 2))
+    body = body.union(boss)
+# Cut the cavity after the bosses, so nothing can stick into it.
+cavity = cq.Workplane("XY", origin=(0, 0, wall)).rect(bx - 2 * wall, by - 2 * wall).extrude(h)
+# One long cutter through both walls keeps the two bores exactly aligned.
+bore = cq.Workplane("YZ", origin=(-bx, 0, axis_z)).circle(bore_r).extrude(2 * bx)
+result = body.cut(cavity).cut(bore)

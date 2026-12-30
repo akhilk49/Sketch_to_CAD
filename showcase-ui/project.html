@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Project · Sketch-to-CAD</title>
+<link rel="icon" href="/assets/icon.svg"><link rel="stylesheet" href="/assets/style.css">
+<script type="importmap">{"imports":{"three":"/vendor/build/three.module.js"}}</script></head>
+<body class="work">
+<header id="top" class="top"></header>
+<div class="bar"><input id="name" class="name" maxlength="80" aria-label="Project name" placeholder="Untitled project"><ol id="steps" class="steps"></ol></div>
+<main class="split">
+  <div class="stage">
+    <div id="tabs" class="stage-tabs" role="group" aria-label="What to show" hidden>
+      <button type="button" data-show="drawing">Drawing</button><button type="button" data-show="both">Both</button><button type="button" data-show="model">3D model</button></div>
+    <div id="drawing-pane" class="pane"></div>
+    <div id="model-pane" class="pane" hidden><div id="viewport" class="viewport"></div>
+      <div class="pane-tools"><button id="fit" type="button" class="btn small">Fit</button><button id="wire" type="button" class="btn small" aria-pressed="false">Wireframe</button></div>
+      <p class="pane-note">Drag to turn · scroll to zoom · right-drag to move</p></div>
+  </div>
+  <aside class="panel" aria-label="Current step"><div id="panel" class="scroll"></div><div id="actions" class="actions"></div></aside>
+</main>
+<script type="module" src="/assets/project.js"></script>
+</body>
+</html>

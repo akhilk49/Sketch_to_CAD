@@ -1,0 +1,1697 @@
+{
+  "05-partial": {
+    "file": "examples/drawings/rough/challenge_05_partial.png",
+    "level": "partial",
+    "px_per_mm": 7.2,
+    "view_boxes": {
+      "front": [
+        230,
+        260,
+        950,
+        764
+      ],
+      "side": [
+        1160,
+        260,
+        1736,
+        764
+      ],
+      "top": [
+        230,
+        932,
+        950,
+        1508
+      ]
+    },
+    "view_origins": {
+      "front": {
+        "u0": -50.0,
+        "v0": 0.0,
+        "px": 230,
+        "py": 764.0
+      },
+      "side": {
+        "u0": -40.0,
+        "v0": 0.0,
+        "px": 1160.0,
+        "py": 764.0
+      },
+      "top": {
+        "u0": -50.0,
+        "v0": -40.0,
+        "px": 230,
+        "py": 1508.0
+      }
+    },
+    "dimensions": [
+      {
+        "value_mm": 100.0,
+        "axis": "X",
+        "view": "front",
+        "p1": [
+          230.0,
+          764.0
+        ],
+        "p2": [
+          950.0,
+          764.0
+        ]
+      },
+      {
+        "value_mm": 70.0,
+        "axis": "Z",
+        "view": "front",
+        "p1": [
+          230.0,
+          260.0
+        ],
+        "p2": [
+          230.0,
+          764.0
+        ]
+      },
+      {
+        "value_mm": 80.0,
+        "axis": "Y",
+        "view": "side",
+        "p1": [
+          1160.0,
+          764.0
+        ],
+        "p2": [
+          1736.0,
+          764.0
+        ]
+      }
+    ],
+    "reference_step": "outputs/reference/challenge_05/blank.step",
+    "key_notes": [
+      "BASE AND UPRIGHT 10 THICK",
+      "BORE \u00d832 AT HEIGHT 45",
+      "RIBS 8 THICK"
+    ]
+  },
+  "05-overall": {
+    "file": "examples/drawings/rough/challenge_05_overall.png",
+    "level": "overall",
+    "px_per_mm": 7.2,
+    "view_boxes": {
+      "front": [
+        230,
+        260,
+        950,
+        764
+      ],
+      "side": [
+        1160,
+        260,
+        1736,
+        764
+      ],
+      "top": [
+        230,
+        932,
+        950,
+        1508
+      ]
+    },
+    "view_origins": {
+      "front": {
+        "u0": -50.0,
+        "v0": 0.0,
+        "px": 230,
+        "py": 764.0
+      },
+      "side": {
+        "u0": -40.0,
+        "v0": 0.0,
+        "px": 1160.0,
+        "py": 764.0
+      },
+      "top": {
+        "u0": -50.0,
+        "v0": -40.0,
+        "px": 230,
+        "py": 1508.0
+      }
+    },
+    "dimensions": [
+      {
+        "value_mm": 100.0,
+        "axis": "X",
+        "view": "front",
+        "p1": [
+          230.0,
+          764.0
+        ],
+        "p2": [
+          950.0,
+          764.0
+        ]
+      },
+      {
+        "value_mm": 70.0,
+        "axis": "Z",
+        "view": "front",
+        "p1": [
+          230.0,
+          260.0
+        ],
+        "p2": [
+          230.0,
+          764.0
+        ]
+      },
+      {
+        "value_mm": 80.0,
+        "axis": "Y",
+        "view": "side",
+        "p1": [
+          1160.0,
+          764.0
+        ],
+        "p2": [
+          1736.0,
+          764.0
+        ]
+      }
+    ],
+    "reference_step": "outputs/reference/challenge_05/blank.step",
+    "key_notes": []
+  },
+  "05-sketch": {
+    "file": "examples/drawings/rough/challenge_05_sketch.png",
+    "level": "sketch",
+    "px_per_mm": 7.2,
+    "view_boxes": {
+      "front": [
+        230,
+        260,
+        950,
+        764
+      ],
+      "side": [
+        1160,
+        260,
+        1736,
+        764
+      ],
+      "top": [
+        230,
+        932,
+        950,
+        1508
+      ]
+    },
+    "view_origins": {
+      "front": {
+        "u0": -50.0,
+        "v0": 0.0,
+        "px": 230,
+        "py": 764.0
+      },
+      "side": {
+        "u0": -40.0,
+        "v0": 0.0,
+        "px": 1160.0,
+        "py": 764.0
+      },
+      "top": {
+        "u0": -50.0,
+        "v0": -40.0,
+        "px": 230,
+        "py": 1508.0
+      }
+    },
+    "dimensions": [
+      {
+        "value_mm": 100.0,
+        "axis": "X",
+        "view": "front",
+        "p1": [
+          230.0,
+          764.0
+        ],
+        "p2": [
+          950.0,
+          764.0
+        ]
+      }
+    ],
+    "reference_step": "outputs/reference/challenge_05/blank.step",
+    "key_notes": []
+  },
+  "09-partial": {
+    "file": "examples/drawings/rough/challenge_09_partial.png",
+    "level": "partial",
+    "px_per_mm": 3.7894736802216067,
+    "view_boxes": {
+      "front": [
+        230,
+        260,
+        567,
+        1094
+      ],
+      "side": [
+        777,
+        260,
+        1024,
+        1094
+      ],
+      "top": [
+        230,
+        1262,
+        567,
+        1508
+      ]
+    },
+    "view_origins": {
+      "front": {
+        "u0": -49.5,
+        "v0": -1e-07,
+        "px": 230,
+        "py": 1093.6842100277008
+      },
+      "side": {
+        "u0": -32.5000001,
+        "v0": -1e-07,
+        "px": 777.2631575397338,
+        "py": 1093.6842100277008
+      },
+      "top": {
+        "u0": -49.5,
+        "v0": -32.5000001,
+        "px": 230,
+        "py": 1508.0
+      }
+    },
+    "dimensions": [
+      {
+        "value_mm": 89.0,
+        "axis": "X",
+        "view": "front",
+        "p1": [
+          230.0,
+          1093.6842100277008
+        ],
+        "p2": [
+          567.2631575397338,
+          1093.6842100277008
+        ]
+      },
+      {
+        "value_mm": 220.0,
+        "axis": "Z",
+        "view": "front",
+        "p1": [
+          230.0,
+          260.0
+        ],
+        "p2": [
+          230.0,
+          1093.6842100277008
+        ]
+      },
+      {
+        "value_mm": 65.0,
+        "axis": "Y",
+        "view": "side",
+        "p1": [
+          777.2631575397338,
+          1093.6842100277008
+        ],
+        "p2": [
+          1023.578947512033,
+          1093.6842100277008
+        ]
+      }
+    ],
+    "reference_step": "outputs/reference/challenge_09/blank.step",
+    "key_notes": [
+      "CLOSURE \u00d831",
+      "HEAD 22 THICK",
+      "BODY HEIGHT TO CLOSURE 170.5"
+    ]
+  },
+  "09-overall": {
+    "file": "examples/drawings/rough/challenge_09_overall.png",
+    "level": "overall",
+    "px_per_mm": 3.7894736802216067,
+    "view_boxes": {
+      "front": [
+        230,
+        260,
+        567,
+        1094
+      ],
+      "side": [
+        777,
+        260,
+        1024,
+        1094
+      ],
+      "top": [
+        230,
+        1262,
+        567,
+        1508
+      ]
+    },
+    "view_origins": {
+      "front": {
+        "u0": -49.5,
+        "v0": -1e-07,
+        "px": 230,
+        "py": 1093.6842100277008
+      },
+      "side": {
+        "u0": -32.5000001,
+        "v0": -1e-07,
+        "px": 777.2631575397338,
+        "py": 1093.6842100277008
+      },
+      "top": {
+        "u0": -49.5,
+        "v0": -32.5000001,
+        "px": 230,
+        "py": 1508.0
+      }
+    },
+    "dimensions": [
+      {
+        "value_mm": 89.0,
+        "axis": "X",
+        "view": "front",
+        "p1": [
+          230.0,
+          1093.6842100277008
+        ],
+        "p2": [
+          567.2631575397338,
+          1093.6842100277008
+        ]
+      },
+      {
+        "value_mm": 220.0,
+        "axis": "Z",
+        "view": "front",
+        "p1": [
+          230.0,
+          260.0
+        ],
+        "p2": [
+          230.0,
+          1093.6842100277008
+        ]
+      },
+      {
+        "value_mm": 65.0,
+        "axis": "Y",
+        "view": "side",
+        "p1": [
+          777.2631575397338,
+          1093.6842100277008
+        ],
+        "p2": [
+          1023.578947512033,
+          1093.6842100277008
+        ]
+      }
+    ],
+    "reference_step": "outputs/reference/challenge_09/blank.step",
+    "key_notes": []
+  },
+  "09-sketch": {
+    "file": "examples/drawings/rough/challenge_09_sketch.png",
+    "level": "sketch",
+    "px_per_mm": 3.7894736802216067,
+    "view_boxes": {
+      "front": [
+        230,
+        260,
+        567,
+        1094
+      ],
+      "side": [
+        777,
+        260,
+        1024,
+        1094
+      ],
+      "top": [
+        230,
+        1262,
+        567,
+        1508
+      ]
+    },
+    "view_origins": {
+      "front": {
+        "u0": -49.5,
+        "v0": -1e-07,
+        "px": 230,
+        "py": 1093.6842100277008
+      },
+      "side": {
+        "u0": -32.5000001,
+        "v0": -1e-07,
+        "px": 777.2631575397338,
+        "py": 1093.6842100277008
+      },
+      "top": {
+        "u0": -49.5,
+        "v0": -32.5000001,
+        "px": 230,
+        "py": 1508.0
+      }
+    },
+    "dimensions": [
+      {
+        "value_mm": 220.0,
+        "axis": "Z",
+        "view": "front",
+        "p1": [
+          230.0,
+          260.0
+        ],
+        "p2": [
+          230.0,
+          1093.6842100277008
+        ]
+      }
+    ],
+    "reference_step": "outputs/reference/challenge_09/blank.step",
+    "key_notes": []
+  },
+  "03-partial": {
+    "file": "examples/drawings/rough/challenge_03_partial.png",
+    "level": "partial",
+    "px_per_mm": 8.426966292134832,
+    "view_boxes": {
+      "front": [
+        230,
+        260,
+        1359,
+        344
+      ],
+      "side": [
+        1569,
+        260,
+        1940,
+        344
+      ],
+      "top": [
+        230,
+        512,
+        1359,
+        883
+      ]
+    },
+    "view_origins": {
+      "front": {
+        "u0": -72.0,
+        "v0": 0.0,
+        "px": 230,
+        "py": 344.2696629213483
+      },
+      "side": {
+        "u0": -22.000000000000004,
+        "v0": 0.0,
+        "px": 1569.2134831460676,
+        "py": 344.2696629213483
+      },
+      "top": {
+        "u0": -72.0,
+        "v0": -22.000000000000004,
+        "px": 230,
+        "py": 883.056179775281
+      }
+    },
+    "dimensions": [
+      {
+        "value_mm": 134.0,
+        "axis": "X",
+        "view": "front",
+        "p1": [
+          230.0,
+          344.2696629213483
+        ],
+        "p2": [
+          1359.2134831460676,
+          344.2696629213483
+        ]
+      },
+      {
+        "value_mm": 10.0,
+        "axis": "Z",
+        "view": "front",
+        "p1": [
+          230.0,
+          260.0
+        ],
+        "p2": [
+          230.0,
+          344.2696629213483
+        ]
+      },
+      {
+        "value_mm": 44.0,
+        "axis": "Y",
+        "view": "side",
+        "p1": [
+          1569.2134831460676,
+          344.2696629213483
+        ],
+        "p2": [
+          1940.0000000000002,
+          344.2696629213483
+        ]
+      }
+    ],
+    "reference_step": "outputs/reference/challenge_03/blank.step",
+    "key_notes": [
+      "HOLE CENTRES 100 APART",
+      "\u00d820 AND \u00d88 THRU",
+      "10 THICK"
+    ]
+  },
+  "03-overall": {
+    "file": "examples/drawings/rough/challenge_03_overall.png",
+    "level": "overall",
+    "px_per_mm": 8.426966292134832,
+    "view_boxes": {
+      "front": [
+        230,
+        260,
+        1359,
+        344
+      ],
+      "side": [
+        1569,
+        260,
+        1940,
+        344
+      ],
+      "top": [
+        230,
+        512,
+        1359,
+        883
+      ]
+    },
+    "view_origins": {
+      "front": {
+        "u0": -72.0,
+        "v0": 0.0,
+        "px": 230,
+        "py": 344.2696629213483
+      },
+      "side": {
+        "u0": -22.000000000000004,
+        "v0": 0.0,
+        "px": 1569.2134831460676,
+        "py": 344.2696629213483
+      },
+      "top": {
+        "u0": -72.0,
+        "v0": -22.000000000000004,
+        "px": 230,
+        "py": 883.056179775281
+      }
+    },
+    "dimensions": [
+      {
+        "value_mm": 134.0,
+        "axis": "X",
+        "view": "front",
+        "p1": [
+          230.0,
+          344.2696629213483
+        ],
+        "p2": [
+          1359.2134831460676,
+          344.2696629213483
+        ]
+      },
+      {
+        "value_mm": 10.0,
+        "axis": "Z",
+        "view": "front",
+        "p1": [
+          230.0,
+          260.0
+        ],
+        "p2": [
+          230.0,
+          344.2696629213483
+        ]
+      },
+      {
+        "value_mm": 44.0,
+        "axis": "Y",
+        "view": "side",
+        "p1": [
+          1569.2134831460676,
+          344.2696629213483
+        ],
+        "p2": [
+          1940.0000000000002,
+          344.2696629213483
+        ]
+      }
+    ],
+    "reference_step": "outputs/reference/challenge_03/blank.step",
+    "key_notes": []
+  },
+  "03-sketch": {
+    "file": "examples/drawings/rough/challenge_03_sketch.png",
+    "level": "sketch",
+    "px_per_mm": 8.426966292134832,
+    "view_boxes": {
+      "front": [
+        230,
+        260,
+        1359,
+        344
+      ],
+      "side": [
+        1569,
+        260,
+        1940,
+        344
+      ],
+      "top": [
+        230,
+        512,
+        1359,
+        883
+      ]
+    },
+    "view_origins": {
+      "front": {
+        "u0": -72.0,
+        "v0": 0.0,
+        "px": 230,
+        "py": 344.2696629213483
+      },
+      "side": {
+        "u0": -22.000000000000004,
+        "v0": 0.0,
+        "px": 1569.2134831460676,
+        "py": 344.2696629213483
+      },
+      "top": {
+        "u0": -72.0,
+        "v0": -22.000000000000004,
+        "px": 230,
+        "py": 883.056179775281
+      }
+    },
+    "dimensions": [
+      {
+        "value_mm": 134.0,
+        "axis": "X",
+        "view": "front",
+        "p1": [
+          230.0,
+          344.2696629213483
+        ],
+        "p2": [
+          1359.2134831460676,
+          344.2696629213483
+        ]
+      }
+    ],
+    "reference_step": "outputs/reference/challenge_03/blank.step",
+    "key_notes": []
+  },
+  "04-partial": {
+    "file": "examples/drawings/rough/challenge_04_partial.png",
+    "level": "partial",
+    "px_per_mm": 7.894736842105263,
+    "view_boxes": {
+      "front": [
+        230,
+        260,
+        1177,
+        615
+      ],
+      "side": [
+        1387,
+        260,
+        1940,
+        615
+      ],
+      "top": [
+        230,
+        783,
+        1177,
+        1336
+      ]
+    },
+    "view_origins": {
+      "front": {
+        "u0": -60.0,
+        "v0": -1e-07,
+        "px": 230,
+        "py": 615.2631586842106
+      },
+      "side": {
+        "u0": -35.0,
+        "v0": -1e-07,
+        "px": 1387.3684210526317,
+        "py": 615.2631586842106
+      },
+      "top": {
+        "u0": -60.0,
+        "v0": -35.0,
+        "px": 230,
+        "py": 1335.8947376315791
+      }
+    },
+    "dimensions": [
+      {
+        "value_mm": 120.0,
+        "axis": "X",
+        "view": "front",
+        "p1": [
+          230.0,
+          615.2631586842106
+        ],
+        "p2": [
+          1177.3684210526317,
+          615.2631586842106
+        ]
+      },
+      {
+        "value_mm": 45.0,
+        "axis": "Z",
+        "view": "front",
+        "p1": [
+          230.0,
+          260.00000000000006
+        ],
+        "p2": [
+          230.0,
+          615.2631586842106
+        ]
+      },
+      {
+        "value_mm": 70.0,
+        "axis": "Y",
+        "view": "side",
+        "p1": [
+          1387.3684210526317,
+          615.2631586842106
+        ],
+        "p2": [
+          1940.0,
+          615.2631586842106
+        ]
+      }
+    ],
+    "reference_step": "outputs/reference/challenge_04/blank.step",
+    "key_notes": [
+      "BASE 12 THICK",
+      "BOSS \u00d850 TO HEIGHT 45",
+      "BORE \u00d830 THRU",
+      "4X \u00d89 HOLES ON 90 \u00d7 45"
+    ]
+  },
+  "04-overall": {
+    "file": "examples/drawings/rough/challenge_04_overall.png",
+    "level": "overall",
+    "px_per_mm": 7.894736842105263,
+    "view_boxes": {
+      "front": [
+        230,
+        260,
+        1177,
+        615
+      ],
+      "side": [
+        1387,
+        260,
+        1940,
+        615
+      ],
+      "top": [
+        230,
+        783,
+        1177,
+        1336
+      ]
+    },
+    "view_origins": {
+      "front": {
+        "u0": -60.0,
+        "v0": -1e-07,
+        "px": 230,
+        "py": 615.2631586842106
+      },
+      "side": {
+        "u0": -35.0,
+        "v0": -1e-07,
+        "px": 1387.3684210526317,
+        "py": 615.2631586842106
+      },
+      "top": {
+        "u0": -60.0,
+        "v0": -35.0,
+        "px": 230,
+        "py": 1335.8947376315791
+      }
+    },
+    "dimensions": [
+      {
+        "value_mm": 120.0,
+        "axis": "X",
+        "view": "front",
+        "p1": [
+          230.0,
+          615.2631586842106
+        ],
+        "p2": [
+          1177.3684210526317,
+          615.2631586842106
+        ]
+      },
+      {
+        "value_mm": 45.0,
+        "axis": "Z",
+        "view": "front",
+        "p1": [
+          230.0,
+          260.00000000000006
+        ],
+        "p2": [
+          230.0,
+          615.2631586842106
+        ]
+      },
+      {
+        "value_mm": 70.0,
+        "axis": "Y",
+        "view": "side",
+        "p1": [
+          1387.3684210526317,
+          615.2631586842106
+        ],
+        "p2": [
+          1940.0,
+          615.2631586842106
+        ]
+      }
+    ],
+    "reference_step": "outputs/reference/challenge_04/blank.step",
+    "key_notes": []
+  },
+  "04-sketch": {
+    "file": "examples/drawings/rough/challenge_04_sketch.png",
+    "level": "sketch",
+    "px_per_mm": 7.894736842105263,
+    "view_boxes": {
+      "front": [
+        230,
+        260,
+        1177,
+        615
+      ],
+      "side": [
+        1387,
+        260,
+        1940,
+        615
+      ],
+      "top": [
+        230,
+        783,
+        1177,
+        1336
+      ]
+    },
+    "view_origins": {
+      "front": {
+        "u0": -60.0,
+        "v0": -1e-07,
+        "px": 230,
+        "py": 615.2631586842106
+      },
+      "side": {
+        "u0": -35.0,
+        "v0": -1e-07,
+        "px": 1387.3684210526317,
+        "py": 615.2631586842106
+      },
+      "top": {
+        "u0": -60.0,
+        "v0": -35.0,
+        "px": 230,
+        "py": 1335.8947376315791
+      }
+    },
+    "dimensions": [
+      {
+        "value_mm": 120.0,
+        "axis": "X",
+        "view": "front",
+        "p1": [
+          230.0,
+          615.2631586842106
+        ],
+        "p2": [
+          1177.3684210526317,
+          615.2631586842106
+        ]
+      }
+    ],
+    "reference_step": "outputs/reference/challenge_04/blank.step",
+    "key_notes": []
+  },
+  "06-partial": {
+    "file": "examples/drawings/rough/challenge_06_partial.png",
+    "level": "partial",
+    "px_per_mm": 5.2682926829268295,
+    "view_boxes": {
+      "front": [
+        230,
+        260,
+        862,
+        708
+      ],
+      "side": [
+        1072,
+        260,
+        1704,
+        708
+      ],
+      "top": [
+        230,
+        876,
+        862,
+        1508
+      ]
+    },
+    "view_origins": {
+      "front": {
+        "u0": -60.0,
+        "v0": 0.0,
+        "px": 230,
+        "py": 707.8048780487804
+      },
+      "side": {
+        "u0": -60.0,
+        "v0": 0.0,
+        "px": 1072.1951219512196,
+        "py": 707.8048780487804
+      },
+      "top": {
+        "u0": -60.0,
+        "v0": -60.0,
+        "px": 230,
+        "py": 1508.0
+      }
+    },
+    "dimensions": [
+      {
+        "value_mm": 120.0,
+        "axis": "X",
+        "view": "front",
+        "p1": [
+          230.0,
+          707.8048780487804
+        ],
+        "p2": [
+          862.1951219512196,
+          707.8048780487804
+        ]
+      },
+      {
+        "value_mm": 85.0,
+        "axis": "Z",
+        "view": "front",
+        "p1": [
+          230.0,
+          259.99999999999994
+        ],
+        "p2": [
+          230.0,
+          707.8048780487804
+        ]
+      },
+      {
+        "value_mm": 120.0,
+        "axis": "Y",
+        "view": "side",
+        "p1": [
+          1072.1951219512196,
+          707.8048780487804
+        ],
+        "p2": [
+          1704.3902439024391,
+          707.8048780487804
+        ]
+      }
+    ],
+    "reference_step": "outputs/reference/challenge_06/blank.step",
+    "key_notes": [
+      "FLANGE 12 THICK",
+      "BODY \u00d880, NECK \u00d860",
+      "BORE \u00d850"
+    ]
+  },
+  "06-overall": {
+    "file": "examples/drawings/rough/challenge_06_overall.png",
+    "level": "overall",
+    "px_per_mm": 5.2682926829268295,
+    "view_boxes": {
+      "front": [
+        230,
+        260,
+        862,
+        708
+      ],
+      "side": [
+        1072,
+        260,
+        1704,
+        708
+      ],
+      "top": [
+        230,
+        876,
+        862,
+        1508
+      ]
+    },
+    "view_origins": {
+      "front": {
+        "u0": -60.0,
+        "v0": 0.0,
+        "px": 230,
+        "py": 707.8048780487804
+      },
+      "side": {
+        "u0": -60.0,
+        "v0": 0.0,
+        "px": 1072.1951219512196,
+        "py": 707.8048780487804
+      },
+      "top": {
+        "u0": -60.0,
+        "v0": -60.0,
+        "px": 230,
+        "py": 1508.0
+      }
+    },
+    "dimensions": [
+      {
+        "value_mm": 120.0,
+        "axis": "X",
+        "view": "front",
+        "p1": [
+          230.0,
+          707.8048780487804
+        ],
+        "p2": [
+          862.1951219512196,
+          707.8048780487804
+        ]
+      },
+      {
+        "value_mm": 85.0,
+        "axis": "Z",
+        "view": "front",
+        "p1": [
+          230.0,
+          259.99999999999994
+        ],
+        "p2": [
+          230.0,
+          707.8048780487804
+        ]
+      },
+      {
+        "value_mm": 120.0,
+        "axis": "Y",
+        "view": "side",
+        "p1": [
+          1072.1951219512196,
+          707.8048780487804
+        ],
+        "p2": [
+          1704.3902439024391,
+          707.8048780487804
+        ]
+      }
+    ],
+    "reference_step": "outputs/reference/challenge_06/blank.step",
+    "key_notes": []
+  },
+  "06-sketch": {
+    "file": "examples/drawings/rough/challenge_06_sketch.png",
+    "level": "sketch",
+    "px_per_mm": 5.2682926829268295,
+    "view_boxes": {
+      "front": [
+        230,
+        260,
+        862,
+        708
+      ],
+      "side": [
+        1072,
+        260,
+        1704,
+        708
+      ],
+      "top": [
+        230,
+        876,
+        862,
+        1508
+      ]
+    },
+    "view_origins": {
+      "front": {
+        "u0": -60.0,
+        "v0": 0.0,
+        "px": 230,
+        "py": 707.8048780487804
+      },
+      "side": {
+        "u0": -60.0,
+        "v0": 0.0,
+        "px": 1072.1951219512196,
+        "py": 707.8048780487804
+      },
+      "top": {
+        "u0": -60.0,
+        "v0": -60.0,
+        "px": 230,
+        "py": 1508.0
+      }
+    },
+    "dimensions": [
+      {
+        "value_mm": 120.0,
+        "axis": "X",
+        "view": "front",
+        "p1": [
+          230.0,
+          707.8048780487804
+        ],
+        "p2": [
+          862.1951219512196,
+          707.8048780487804
+        ]
+      }
+    ],
+    "reference_step": "outputs/reference/challenge_06/blank.step",
+    "key_notes": []
+  },
+  "07-partial": {
+    "file": "examples/drawings/rough/challenge_07_partial.png",
+    "level": "partial",
+    "px_per_mm": 4.6875,
+    "view_boxes": {
+      "front": [
+        230,
+        260,
+        1121,
+        663
+      ],
+      "side": [
+        1331,
+        260,
+        1940,
+        663
+      ],
+      "top": [
+        230,
+        831,
+        1121,
+        1440
+      ]
+    },
+    "view_origins": {
+      "front": {
+        "u0": -95.0,
+        "v0": 0.0,
+        "px": 230,
+        "py": 663.125
+      },
+      "side": {
+        "u0": -65.0,
+        "v0": 0.0,
+        "px": 1330.625,
+        "py": 663.125
+      },
+      "top": {
+        "u0": -95.0,
+        "v0": -65.0,
+        "px": 230,
+        "py": 1440.5
+      }
+    },
+    "dimensions": [
+      {
+        "value_mm": 190.0,
+        "axis": "X",
+        "view": "front",
+        "p1": [
+          230.0,
+          663.125
+        ],
+        "p2": [
+          1120.625,
+          663.125
+        ]
+      },
+      {
+        "value_mm": 86.0,
+        "axis": "Z",
+        "view": "front",
+        "p1": [
+          230.0,
+          260.0
+        ],
+        "p2": [
+          230.0,
+          663.125
+        ]
+      },
+      {
+        "value_mm": 130.0,
+        "axis": "Y",
+        "view": "side",
+        "p1": [
+          1330.625,
+          663.125
+        ],
+        "p2": [
+          1940.0,
+          663.125
+        ]
+      }
+    ],
+    "reference_step": "outputs/reference/challenge_07/blank.step",
+    "key_notes": [
+      "WALLS 6, TOP 8",
+      "BORES \u00d835 AND \u00d828 AT HEIGHT 45",
+      "FLANGE 10 THICK"
+    ]
+  },
+  "07-overall": {
+    "file": "examples/drawings/rough/challenge_07_overall.png",
+    "level": "overall",
+    "px_per_mm": 4.6875,
+    "view_boxes": {
+      "front": [
+        230,
+        260,
+        1121,
+        663
+      ],
+      "side": [
+        1331,
+        260,
+        1940,
+        663
+      ],
+      "top": [
+        230,
+        831,
+        1121,
+        1440
+      ]
+    },
+    "view_origins": {
+      "front": {
+        "u0": -95.0,
+        "v0": 0.0,
+        "px": 230,
+        "py": 663.125
+      },
+      "side": {
+        "u0": -65.0,
+        "v0": 0.0,
+        "px": 1330.625,
+        "py": 663.125
+      },
+      "top": {
+        "u0": -95.0,
+        "v0": -65.0,
+        "px": 230,
+        "py": 1440.5
+      }
+    },
+    "dimensions": [
+      {
+        "value_mm": 190.0,
+        "axis": "X",
+        "view": "front",
+        "p1": [
+          230.0,
+          663.125
+        ],
+        "p2": [
+          1120.625,
+          663.125
+        ]
+      },
+      {
+        "value_mm": 86.0,
+        "axis": "Z",
+        "view": "front",
+        "p1": [
+          230.0,
+          260.0
+        ],
+        "p2": [
+          230.0,
+          663.125
+        ]
+      },
+      {
+        "value_mm": 130.0,
+        "axis": "Y",
+        "view": "side",
+        "p1": [
+          1330.625,
+          663.125
+        ],
+        "p2": [
+          1940.0,
+          663.125
+        ]
+      }
+    ],
+    "reference_step": "outputs/reference/challenge_07/blank.step",
+    "key_notes": []
+  },
+  "07-sketch": {
+    "file": "examples/drawings/rough/challenge_07_sketch.png",
+    "level": "sketch",
+    "px_per_mm": 4.6875,
+    "view_boxes": {
+      "front": [
+        230,
+        260,
+        1121,
+        663
+      ],
+      "side": [
+        1331,
+        260,
+        1940,
+        663
+      ],
+      "top": [
+        230,
+        831,
+        1121,
+        1440
+      ]
+    },
+    "view_origins": {
+      "front": {
+        "u0": -95.0,
+        "v0": 0.0,
+        "px": 230,
+        "py": 663.125
+      },
+      "side": {
+        "u0": -65.0,
+        "v0": 0.0,
+        "px": 1330.625,
+        "py": 663.125
+      },
+      "top": {
+        "u0": -95.0,
+        "v0": -65.0,
+        "px": 230,
+        "py": 1440.5
+      }
+    },
+    "dimensions": [
+      {
+        "value_mm": 190.0,
+        "axis": "X",
+        "view": "front",
+        "p1": [
+          230.0,
+          663.125
+        ],
+        "p2": [
+          1120.625,
+          663.125
+        ]
+      }
+    ],
+    "reference_step": "outputs/reference/challenge_07/blank.step",
+    "key_notes": []
+  },
+  "08-partial": {
+    "file": "examples/drawings/rough/challenge_08_partial.png",
+    "level": "partial",
+    "px_per_mm": 6.471374951464687,
+    "view_boxes": {
+      "front": [
+        230,
+        260,
+        719,
+        315
+      ],
+      "side": [
+        929,
+        260,
+        1940,
+        315
+      ],
+      "top": [
+        230,
+        483,
+        719,
+        1493
+      ]
+    },
+    "view_origins": {
+      "front": {
+        "u0": -37.805,
+        "v0": -4.440892098501e-16,
+        "px": 230,
+        "py": 314.61840459036193
+      },
+      "side": {
+        "u0": -78.09,
+        "v0": -4.440892098501e-16,
+        "px": 929.300660080245,
+        "py": 314.61840459036193
+      },
+      "top": {
+        "u0": -37.805,
+        "v0": -78.09,
+        "px": 230,
+        "py": 1493.3177445101169
+      }
+    },
+    "dimensions": [
+      {
+        "value_mm": 75.61,
+        "axis": "X",
+        "view": "front",
+        "p1": [
+          230.0,
+          314.61840459036193
+        ],
+        "p2": [
+          719.300660080245,
+          314.61840459036193
+        ]
+      },
+      {
+        "value_mm": 8.44,
+        "axis": "Z",
+        "view": "front",
+        "p1": [
+          230.0,
+          260.0
+        ],
+        "p2": [
+          230.0,
+          314.61840459036193
+        ]
+      },
+      {
+        "value_mm": 156.18,
+        "axis": "Y",
+        "view": "side",
+        "p1": [
+          929.300660080245,
+          314.61840459036193
+        ],
+        "p2": [
+          1940.0,
+          314.61840459036193
+        ]
+      }
+    ],
+    "reference_step": "outputs/reference/challenge_08/blank.step",
+    "key_notes": [
+      "BODY THICKNESS 5.64",
+      "EDGE ROUNDS R2.58 FRONT / R0.8 BACK",
+      "CAMERA PLATEAU 2 HIGH"
+    ]
+  },
+  "08-overall": {
+    "file": "examples/drawings/rough/challenge_08_overall.png",
+    "level": "overall",
+    "px_per_mm": 6.471374951464687,
+    "view_boxes": {
+      "front": [
+        230,
+        260,
+        719,
+        315
+      ],
+      "side": [
+        929,
+        260,
+        1940,
+        315
+      ],
+      "top": [
+        230,
+        483,
+        719,
+        1493
+      ]
+    },
+    "view_origins": {
+      "front": {
+        "u0": -37.805,
+        "v0": -4.440892098501e-16,
+        "px": 230,
+        "py": 314.61840459036193
+      },
+      "side": {
+        "u0": -78.09,
+        "v0": -4.440892098501e-16,
+        "px": 929.300660080245,
+        "py": 314.61840459036193
+      },
+      "top": {
+        "u0": -37.805,
+        "v0": -78.09,
+        "px": 230,
+        "py": 1493.3177445101169
+      }
+    },
+    "dimensions": [
+      {
+        "value_mm": 75.61,
+        "axis": "X",
+        "view": "front",
+        "p1": [
+          230.0,
+          314.61840459036193
+        ],
+        "p2": [
+          719.300660080245,
+          314.61840459036193
+        ]
+      },
+      {
+        "value_mm": 8.44,
+        "axis": "Z",
+        "view": "front",
+        "p1": [
+          230.0,
+          260.0
+        ],
+        "p2": [
+          230.0,
+          314.61840459036193
+        ]
+      },
+      {
+        "value_mm": 156.18,
+        "axis": "Y",
+        "view": "side",
+        "p1": [
+          929.300660080245,
+          314.61840459036193
+        ],
+        "p2": [
+          1940.0,
+          314.61840459036193
+        ]
+      }
+    ],
+    "reference_step": "outputs/reference/challenge_08/blank.step",
+    "key_notes": []
+  },
+  "08-sketch": {
+    "file": "examples/drawings/rough/challenge_08_sketch.png",
+    "level": "sketch",
+    "px_per_mm": 6.471374951464687,
+    "view_boxes": {
+      "front": [
+        230,
+        260,
+        719,
+        315
+      ],
+      "side": [
+        929,
+        260,
+        1940,
+        315
+      ],
+      "top": [
+        230,
+        483,
+        719,
+        1493
+      ]
+    },
+    "view_origins": {
+      "front": {
+        "u0": -37.805,
+        "v0": -4.440892098501e-16,
+        "px": 230,
+        "py": 314.61840459036193
+      },
+      "side": {
+        "u0": -78.09,
+        "v0": -4.440892098501e-16,
+        "px": 929.300660080245,
+        "py": 314.61840459036193
+      },
+      "top": {
+        "u0": -37.805,
+        "v0": -78.09,
+        "px": 230,
+        "py": 1493.3177445101169
+      }
+    },
+    "dimensions": [
+      {
+        "value_mm": 75.61,
+        "axis": "X",
+        "view": "front",
+        "p1": [
+          230.0,
+          314.61840459036193
+        ],
+        "p2": [
+          719.300660080245,
+          314.61840459036193
+        ]
+      }
+    ],
+    "reference_step": "outputs/reference/challenge_08/blank.step",
+    "key_notes": []
+  }
+}

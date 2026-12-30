@@ -1,0 +1,25 @@
+# Rounded rectangle at the base blending into a smaller circle at the top
+# envelope: {"width_x_mm": 54, "length_y_mm": 38, "height_z_mm": 28}
+hx = 27       # base half width
+hy = 19       # base half length
+r = 7         # base corner radius
+rt = 12       # top circle radius
+h = 28
+m = r * (1 - math.sqrt(0.5))   # corner arc midpoint offset
+base = (cq.Workplane("XY").moveTo(hx, -hy + r).lineTo(hx, hy - r)
+        .threePointArc((hx - m, hy - m), (hx - r, hy)).lineTo(-hx + r, hy)
+        .threePointArc((-hx + m, hy - m), (-hx, hy - r)).lineTo(-hx, -hy + r)
+        .threePointArc((-hx + m, -hy + m), (-hx + r, -hy)).lineTo(hx - r, -hy)
+        .threePointArc((hx - m, -hy + m), (hx, -hy + r)).close().val())
+# Split the circle into 8 arcs in the same order as the 4 sides and 4 corners.
+# Matching edges keep the four sides even; a plain one-edge circle also builds,
+# but in a test its side faces came out slightly warped.
+angles = [-25, 25, 65, 115, 155, 205, 245, 295, 335]
+arcs = []
+for i in range(8):
+    pts = []
+    for t in [angles[i], (angles[i] + angles[i + 1]) / 2, angles[i + 1]]:
+        pts.append(cq.Vector(rt * math.cos(math.radians(t)), rt * math.sin(math.radians(t)), h))
+    arcs.append(cq.Edge.makeThreePointArc(pts[0], pts[1], pts[2]))
+top = cq.Wire.assembleEdges(arcs)
+result = cq.Workplane("XY").newObject([cq.Solid.makeLoft([base, top], False)])

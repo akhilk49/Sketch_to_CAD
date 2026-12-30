@@ -9,8 +9,8 @@ import pytest
 
 from sketch_to_cad.claude_provider import (ClaudeRepairProvider, ClaudeScriptProvider, claude_schema,
                                            safe_claude_error)
-from sketch_to_cad.gemini_repair import GeminiRepairProvider, repair_provider_for, repair_session, repair_status
-from sketch_to_cad.gemini_script_provider import normalize_script_response, script_prompt, script_response_schema
+from sketch_to_cad.ai_repair import repair_provider_for, repair_session, repair_status
+from sketch_to_cad.script_prompt import normalize_script_response, script_prompt, script_response_schema
 from sketch_to_cad.interpretation import read_drawing
 from sketch_to_cad.review_workflow import create_session, review_session
 from sketch_to_cad.showcase import create_app
@@ -48,7 +48,7 @@ def fake_factory(calls, response=None, error=None):
             if error is not None:
                 raise error
             return response or message()
-        return SimpleNamespace(messages=SimpleNamespace(create=create))
+        return SimpleNamespace(messages=SimpleNamespace(create=create), models=SimpleNamespace(list=lambda **_: []))
     return factory
 
 
@@ -114,7 +114,7 @@ class FakeStatusError(Exception):
 
 
 @pytest.mark.parametrize("code, status", [(529, "provider_unavailable"), (429, "provider_unavailable"),
-                                          (503, "provider_unavailable"), (400, "failed"), (401, "failed")])
+                                          (503, "provider_unavailable"), (400, "failed"), (401, "key_rejected")])
 def test_api_errors_are_redacted_and_busy_codes_flagged(key, code, status):
     calls = []
     provider = ClaudeScriptProvider(allow_api=True, client_factory=fake_factory(
@@ -173,7 +173,7 @@ def test_claude_sessions_are_repaired_by_claude_with_the_same_contract(claude_se
     assert result["review"]["interpretation"]["provider"] == "claude-script-repair:claude-opus-5-5"
     assert result["review"]["interpretation"]["summary"].startswith("AI REPAIR PROPOSAL: ")
     assert not result["review"]["generation_allowed"] and result["repair_status"]["attempts_used"] == 1
-    request = calls[0]["request"]
+    request = calls[-1]["request"]
     assert request["output_config"]["effort"] == "medium"
     assert "REPAIR TASK" in request["messages"][0]["content"][-1]["text"]
 
@@ -196,9 +196,10 @@ def test_overloaded_claude_repair_is_not_counted(claude_session, key, monkeypatc
     assert repair_status(claude_session)["attempts_used"] == 0
 
 
-def test_gemini_sessions_still_use_gemini_repairs():
-    review = {"interpretation": {"provider": "gemini-script:gemini-3.6-flash"}}
-    assert repair_provider_for(review) is GeminiRepairProvider
+@pytest.mark.parametrize("provider", ["gemini-script:gemini-3.6-flash", "gemini-script-repair:x", "mock:enclosure"])
+def test_sessions_not_created_by_claude_cannot_be_ai_repaired(provider):
+    with pytest.raises(ValueError, match="only for sessions created by Claude"):
+        repair_provider_for({"interpretation": {"provider": provider}})
 
 
 def test_two_images_are_sent_when_model_views_exist(key):
@@ -222,15 +223,13 @@ def test_showcase_reports_claude_configuration_and_requires_consent(tmp_path, mo
     assert FAKE_KEY not in json.dumps(config)
     headers = {"x-showcase-token": config["token"]}
     with SOURCE.open("rb") as f:
-        response = client.post("/api/interpret", headers=headers, data={"mode": "claude_script", "allow_api": "false"},
+        response = client.post("/api/interpret", headers=headers, data={"allow_api": "false"},
                                files={"file": ("mouse.png", f, "image/png")})
     assert response.status_code == 400 and "consent" in response.json()["detail"]
-    assert "claude_script" in (ROOT / "showcase-ui/index.html").read_text(encoding="utf-8")
 
 
 def test_ui_files_are_revalidated_so_new_modes_are_never_served_stale(tmp_path):
     client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
-    for path in ("/", "/assets/app.js", "/assets/style.css"):
+    for path in ("/", "/project", "/settings", "/assets/project.js", "/assets/common.js", "/assets/style.css"):
         assert client.get(path).headers.get("cache-control") == "no-cache"
     assert "cache-control" not in client.get("/api/config").headers
-    assert "claude_script" in client.get("/assets/app.js").text
