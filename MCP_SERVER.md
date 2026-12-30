@@ -81,7 +81,7 @@ Then check it with `/mcp` in Claude Code. The Code tab of Claude Desktop also re
 
 3. In a new Claude Desktop chat, say: "Use sketch-to-cad: load inbox/hairdryer.png, tell me what you think the part is, ask me what you need, then build it."
 4. Correct Claude in plain words ("the handle is a thin strap, not a block"; "it is hollow, 2 mm wall"), and ask it to rebuild and compare.
-5. When you are happy, ask for the acceptance link, open it, review it and click **Accept**.
+5. When you are happy, ask for the acceptance link, open it, review it and click **Accept this version**. All drafts are listed under **Chat results** in the app.
 
 ## Benchmark scoring (not a chat tool)
 

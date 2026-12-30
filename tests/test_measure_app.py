@@ -66,14 +66,6 @@ def test_bad_measuring_input_is_refused_with_a_clear_reason(client, change, expe
     assert response.status_code == 400 and expected in response.json()["detail"]
 
 
-def test_measurements_are_only_for_ai_scripting_modes(client):
-    path, request = clicks("05-sketch")
-    with path.open("rb") as f:
-        response = client.post("/api/interpret", data={"mode": "mock", "measurements": json.dumps(request)},
-                               files={"file": (path.name, f, "image/png")})
-    assert response.status_code == 400 and "scripting" in response.json()["detail"]
-
-
 def test_prompt_is_unchanged_without_measurements():
     assert measured_prompt(None) == script_prompt()
 
@@ -84,7 +76,7 @@ def test_claude_receives_server_measured_evidence_and_review_records_it(client, 
     monkeypatch.setattr("anthropic.Anthropic", fake_factory(calls, response=message()))
     path, request = clicks("05-sketch")
     with path.open("rb") as f:
-        response = client.post("/api/interpret", data={"mode": "claude_script", "allow_api": "true",
+        response = client.post("/api/interpret", data={"allow_api": "true",
                                                        "measurements": json.dumps(request)},
                                files={"file": (path.name, f, "image/png")})
     assert response.status_code == 200, response.text
@@ -110,7 +102,7 @@ def test_bad_measurements_stop_before_any_ai_request(client, monkeypatch):
     path, request = clicks("05-sketch")
     request["views"] = [{"view": "front", "box": [5, 5, 60, 60]}]
     with path.open("rb") as f:
-        response = client.post("/api/interpret", data={"mode": "claude_script", "allow_api": "true",
+        response = client.post("/api/interpret", data={"allow_api": "true",
                                                        "measurements": json.dumps(request)},
                                files={"file": (path.name, f, "image/png")})
     assert response.status_code == 400 and calls == []
@@ -122,7 +114,7 @@ def test_generate_scores_the_model_against_the_boxed_views(client, tmp_path, mon
     monkeypatch.setattr("anthropic.Anthropic", fake_factory([], response=message()))
     path, request = clicks("05-sketch")
     with path.open("rb") as f:
-        created = client.post("/api/interpret", data={"mode": "claude_script", "allow_api": "true",
+        created = client.post("/api/interpret", data={"allow_api": "true",
                                                       "measurements": json.dumps(request)},
                               files={"file": (path.name, f, "image/png")}).json()
     session, review = created["session_id"], created["review"]

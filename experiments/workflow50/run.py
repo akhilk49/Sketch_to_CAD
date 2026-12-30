@@ -170,7 +170,7 @@ def cad(app, pid):
         with sqlite3.connect(OUT / "app" / data["session_id"] / "review.sqlite") as c:
             return json.loads(c.execute("select metrics_json from inference_metrics").fetchone()[0])
     code, data = app.paid(s, "cad", "/api/interpret", metrics, data={
-        "mode": "claude_script", "allow_api": "true", "description_id": s["description_id"],
+        "allow_api": "true", "description_id": s["description_id"],
         "description_revision": str(s["revision"]), "description_digest": s["digest"]})
     if code != 200:
         return "FAILED " + str(data.get("detail"))[:200]

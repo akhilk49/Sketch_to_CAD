@@ -68,6 +68,20 @@ def safe_claude_error(error: Exception, api_key: str) -> str:
     return f"Claude request failed (status {status}).{explanation} No geometry generated; no mock fallback was used."
 
 
+def check_key(api_key: str, client_factory=None, note: str = "") -> None:
+    """Free call (lists models, no inference). Raises only when the key is refused or Anthropic cannot be reached."""
+    import anthropic
+    try:
+        (client_factory or anthropic.Anthropic)(api_key=api_key, timeout=20, max_retries=0).models.list(limit=1)
+    except anthropic.APIConnectionError:
+        raise ValueError("Could not reach Anthropic in a free check. Check the internet connection." + note) from None
+    except Exception as error:
+        if getattr(error, "status_code", None) == 401:
+            raise ValueError("Anthropic rejected the saved API key. Save a working key with "
+                             "scripts/configure_claude.py." + note) from None
+        # Anything else says nothing about the key; a real request will report its own error.
+
+
 class ClaudeScriptProvider:
     provider_name = "Anthropic"
     label = "claude-script"
@@ -194,18 +208,7 @@ class ClaudeRepairProvider(ClaudeScriptProvider):
 
     def check_key(self):
         """Free call (lists models, no inference): a dead key or connection must not cost a repair attempt."""
-        import anthropic
-        factory = self.client_factory or anthropic.Anthropic
-        try:
-            factory(api_key=self.api_key, timeout=20, max_retries=0).models.list(limit=1)
-        except anthropic.APIConnectionError:
-            raise ValueError("Could not reach Anthropic in a free check first. Check the internet connection. "
-                             "No repair request was sent.") from None
-        except Exception as error:
-            if getattr(error, "status_code", None) == 401:
-                raise ValueError("Anthropic rejected the saved API key. Save a working key with "
-                                 "scripts/configure_claude.py. No repair request was sent.") from None
-            # Anything else says nothing about the key; the real request will report its own error.
+        check_key(self.api_key, self.client_factory, " No repair request was sent.")
 
     def request_prompt(self):
         from .ai_repair import repair_prompt

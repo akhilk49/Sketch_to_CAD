@@ -9,7 +9,9 @@ from fastapi.testclient import TestClient
 
 from sketch_to_cad.ir import parse_spec, ordered_features
 from sketch_to_cad.engine import build_blank, validate_shape, export_bundle
+from sketch_to_cad.interpretation import Evidence, Interpretation, ReviewItem
 from sketch_to_cad.showcase import create_app
+from test_showcase import saved_session
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -80,13 +82,20 @@ def test_wrong_station_shape_is_rejected_even_with_same_envelope_and_volume():
         validate_shape(shape.translate((0, 0, 1)), spec)
 
 
+class LoftProposal:
+    """Saved version 3 loft sessions (made by an earlier version of the app) must still open, confirm and build."""
+    def interpret(self, drawing):
+        return Interpretation(provider="design:mouse_loft", summary="Solid mouse body", geometry_ir=parse_spec(json.dumps(data())).model_dump(mode="json"),
+                              evidence=[Evidence(field_pointer="/sections", source="design_proposal", description="Proposed sections")],
+                              assumptions=[ReviewItem(item_id="sections", field_pointer="/sections", text="Accept the proposed sections.")], questions=[])
+
+
 def test_browser_loft_review_gates_and_exports(tmp_path):
     with TestClient(create_app(tmp_path), base_url="http://127.0.0.1:8765") as client:
-        assert client.post("/api/mouse-loft-proposal").status_code == 403
         token = client.get("/api/config").json()["token"]
         def post(url, body=None):
             return client.post(url, json=body, headers={"X-Showcase-Token": token})
-        created = post("/api/mouse-loft-proposal").json()
+        created = saved_session(tmp_path, LoftProposal())
         review = created["review"]
         prefix = f'/api/sessions/{created["session_id"]}'
         assert review["interpretation"]["provider"] == "design:mouse_loft"

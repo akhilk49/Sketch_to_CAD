@@ -1,47 +1,26 @@
-// Chat results: every chat sketch and its draft revisions, with review links and accepted downloads.
-const list = document.getElementById('list');
-const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
-const link = (href, text) => { const a = el('a', text); a.href = href; return a; };
+// Chat results: every sketch loaded in a chat and its drafts, with review links and accepted downloads.
+import {$, el, header, notice, request} from './common.js';
 
-function scores(row) {
-  const parts = [];
-  if (row.fidelity && !row.fidelity.error)
-    for (const [view, s] of Object.entries(row.fidelity)) if (s.iou != null) parts.push(`${view.split(' ')[0]} IoU ${s.iou}`);
-  if (row.perspective_stroke_distance_pct != null) parts.push(`stroke ${row.perspective_stroke_distance_pct}%`);
-  if (row.perspective_edge_f1 != null) parts.push(`edge F1 ${row.perspective_edge_f1}`);
-  return parts.join(' · ') || '—';
-}
+const link = (href, text) => el('a', {href, textContent: text});
+const overlap = row => row.fidelity && !row.fidelity.error
+  ? Object.entries(row.fidelity).filter(([, s]) => s.iou != null).map(([view, s]) => `${view} ${(s.iou * 100).toFixed(1)}%`).join(', ') : '';
 
-function render(sketches) {
-  list.textContent = '';
-  if (!sketches.length) { list.append(el('p', 'No chat sketches yet.', 'muted')); return; }
-  for (const sketch of sketches) {
-    const box = el('section', null, 'sketch');
-    box.append(el('h2', sketch.source), el('p', `Loaded ${sketch.loaded_at.slice(0, 16).replace('T', ' ')} UTC · ${sketch.revisions.length} revision(s)`, 'muted'));
-    const table = el('table');
-    const head = table.insertRow();
-    for (const t of ['Rev', 'Status', 'Size X × Y × Z (mm)', 'Scores', '']) head.append(el('th', t));
-    for (const row of sketch.revisions) {
-      const tr = table.insertRow();
-      tr.insertCell().textContent = row.revision;
-      const status = tr.insertCell();
-      status.append(el('span', row.accepted ? 'accepted' : row.status, row.accepted ? 'accepted' : row.status === 'failed' ? 'failed' : ''));
-      tr.insertCell().textContent = row.dimensions_mm ? row.dimensions_mm.map(v => v.toFixed(1)).join(' × ') : (row.error || '').slice(0, 90);
-      tr.insertCell().textContent = row.status === 'passed' ? scores(row) : '—';
-      const actions = tr.insertCell();
-      if (row.status === 'passed') {
-        actions.append(link(`/mcp-accept?sketch=${sketch.sketch_id}&revision=${row.revision}`, row.accepted ? 'View' : 'Review'));
-        if (row.accepted) {
-          const base = `/api/mcp/accepted/${sketch.sketch_id}/${row.revision}/`;
-          actions.append(' · ', link(base + 'blank.step', 'STEP'), ' · ', link(base + 'blank.stl', 'STL'), ' · ',
-                         link(base + 'acceptance_receipt.json', 'receipt'));
-        }
-      }
-    }
-    box.append(table);
-    list.append(box);
+function sketchCard(sketch) {
+  const table = el('table', {}, el('thead', {}, el('tr', {}, ...['Version', 'Status', 'Size X × Y × Z, mm', 'Outline overlap', ''].map(textContent => el('th', {textContent}))))), body = table.createTBody();
+  for (const row of [...sketch.revisions].reverse()) {
+    const passed = row.status === 'passed', files = `/api/mcp/accepted/${sketch.sketch_id}/${row.revision}/`, actions = el('td');
+    if (passed) actions.append(link(`/mcp-accept?sketch=${sketch.sketch_id}&revision=${row.revision}`, row.accepted ? 'View' : 'Review'));
+    if (row.accepted) actions.append(' · ', link(files + 'blank.step', 'STEP'), ' · ', link(files + 'blank.stl', 'STL'));
+    body.append(el('tr', {}, el('td', {textContent: row.revision}),
+      el('td', {}, el('span', {className: `tag ${row.accepted ? 'ok' : passed ? 'info' : 'bad'}`, textContent: row.accepted ? 'Accepted' : passed ? 'Draft' : 'Build failed'})),
+      el('td', {className: 'num', textContent: row.dimensions_mm ? row.dimensions_mm.map(v => v.toFixed(1)).join(' × ') : (row.error || '').slice(0, 90)}),
+      el('td', {className: 'num', textContent: passed ? overlap(row) || '—' : '—'}), actions));
   }
+  const loaded = new Date(sketch.loaded_at).toLocaleString(undefined, {dateStyle: 'medium', timeStyle: 'short'});
+  return el('section', {className: 'card'}, el('div', {}, el('h2', {textContent: sketch.source.split(/[\\/]/).pop(), style: 'overflow-wrap:anywhere'}), el('p', {className: 'muted small', textContent: loaded})),
+    sketch.revisions.length ? el('div', {style: 'overflow-x:auto'}, table) : el('p', {className: 'muted', textContent: 'Nothing built yet.'}));
 }
-
-fetch('/api/mcp/results').then(r => r.json()).then(render)
-  .catch(() => { list.textContent = 'Could not load chat results. Is the local app running?'; });
+header('Chat results');
+request('/api/mcp/results').then(sketches => $('list').replaceChildren(...(sketches.length ? sketches.map(sketchCard) :
+  [el('div', {className: 'empty'}, el('h2', {textContent: 'No chat results yet'}), el('p', {textContent: 'When Claude builds a model for you in a chat with the Sketch-to-CAD tools, it appears here.'}))])))
+  .catch(error => $('list').replaceChildren(notice(error.message, 'bad')));

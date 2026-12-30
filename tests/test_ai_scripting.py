@@ -193,9 +193,9 @@ def test_http_script_review_confirmation_edit_and_exports(tmp_path, monkeypatch)
         headers = {"X-Showcase-Token": token}
         def post(url, body=None): return client.post(url, json=body, headers=headers)
         image = ROOT / "examples/drawings/computer_mouse_concept.png"
-        denied = client.post("/api/interpret", data={"mode": "claude_script", "use_sample": "true"}, headers=headers)
+        denied = client.post("/api/interpret", headers=headers)
         assert denied.status_code == 400
-        created = client.post("/api/interpret", data={"mode": "claude_script", "allow_api": "true"},
+        created = client.post("/api/interpret", data={"allow_api": "true"},
                               files={"file": (image.name, image.read_bytes(), "image/png")}, headers=headers).json()
         prefix = '/api/sessions/'+created["session_id"]
         review = created["review"]

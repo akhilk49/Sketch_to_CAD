@@ -1,5 +1,7 @@
 # Mock drawing interpretation, review and confirmation
 
+This is a terminal tool for engineering tests. The app itself has had no mock modes since 30 December 2026.
+
 This local terminal prototype connects a mock interpretation provider to the existing Geometry IR and CAD engine. It makes no AI/API calls and does not analyze drawing pixels. A selected preset supplies example geometry; an attached drawing is recorded by its absolute path and SHA-256 hash for review traceability. Trying another drawing does not make this mock interpret it.
 
 The synthetic drawing is `examples/drawings/mock_enclosure.png`. The complete preset describes the previously accepted 100 × 60 × 25 mm R5 blank with its centered 60 × 30 × 3 mm recess and four Ø4 through-holes. The second preset deliberately omits overall depth to exercise questions and blocked generation, even though the supplied fixture image states the depth.

@@ -1,23 +1,25 @@
 # Sketch-to-CAD
 
-A local prototype for turning drawings into editable, validated CAD while keeping the designer in control. See PROJECT_CONTEXT.md for the full vision and AGENTS.md for persistent development instructions.
+A local app that turns drawings into editable, checked CAD while you stay in control. See PROJECT_CONTEXT.md for the full vision and AGENTS.md for development instructions.
 
-The local Python geometry engine supports rounded blanks, individually positioned through-holes, flat-bottom blind circular holes and rectangular recesses, and ordered feature sequences. A browser showcase sends a drawing to Claude (Anthropic) for a modelling plan and restricted CAD script, then review, corrections, explicit confirmation, validated CAD, an actual mesh preview and STEP/STL exports. Mock browser/terminal modes remain available without a key. Each Analyze action requires explicit billed-request consent; drawing fidelity requires human review. Gemini was removed from the prototype on 7 December 2026.
+You choose a drawing, Claude (Anthropic) says what it sees and writes a restricted CAD script, you review and confirm it, and the app builds real CAD on your computer with a 3D view and STEP/STL downloads. Every paid request asks first. The geometry engine also works from the command line without a key.
 
-## Launch the browser showcase
+## Start the app
 
-Follow [SHOWCASE.md](SHOWCASE.md) to store a Claude key, start the local app and rehearse the demonstration. Key setup uses a hidden prompt:
+[SHOWCASE.md](SHOWCASE.md) is the user guide. Save a Claude key once (hidden prompt), then start the app:
 
 ```powershell
 .\.venv\Scripts\python.exe scripts/configure_claude.py
 .\.venv\Scripts\python.exe -m sketch_to_cad.showcase
 ```
 
-Open `http://127.0.0.1:8765` in your browser. Starting the app makes no AI request. Use Claude for real interpretation or the explicitly labeled mock modes for offline rehearsal. Existing CLI models/commands remain supported.
+Open `http://127.0.0.1:8765` in your browser. Starting the app sends nothing to Claude.
 
 ## Build CAD in a Claude chat
 
 [MCP_SERVER.md](MCP_SERVER.md) connects Claude Desktop or Claude Code to the local CAD tools: Claude builds drafts in the restricted worker, looks at them and compares them with your sketch, and you correct it in plain words. No API key and no paid request; only drafts you accept in the web app count as results.
+
+[SOLIDWORKS_BUILD.md](SOLIDWORKS_BUILD.md) explains **Build in SolidWorks**: after you generate a model, Claude can rebuild it in your open SolidWorks as an editable part. It uses your API key, with a cost limit you set for each build.
 
 ## Open the project
 
@@ -153,11 +155,8 @@ Follow [CHECKING_MODELS.md](CHECKING_MODELS.md). The automated CAD and export ch
 
 - [CadQuery installation](https://cadquery.readthedocs.io/en/stable/installation.html)
 - [uv Python management](https://docs.astral.sh/uv/guides/install-python/)
-# Mouse loft prototype
+## More
 
-**AI repair loop:** see [AI_REPAIR_LOOP.md](AI_REPAIR_LOOP.md). Claude can receive its saved CAD errors and actual model views and propose a fresh script revision. Start a new drawing-only session to test autonomous generation; the hand-corrected mouse is not that test. Each repair requires API consent and fresh geometry confirmation.
-
-**Experimental AI CAD scripting:** see [AI_CAD_SCRIPTING.md](AI_CAD_SCRIPTING.md). The showcase can send a drawing to Claude for a custom modelling plan and restricted CAD script, with explicit review/confirmation, separate process execution, geometry validation and STEP/STL exports. It is now the only AI mode; see ROUGH_SKETCHES.md and PROGRESS.md for measured Claude runs.
-
-Explicit curved solid bodies are now supported through Geometry IR v3. See [LOFTED_BODY.md](LOFTED_BODY.md) for the proposed eight mouse sections, validation limits and desktop checks. Restart the showcase and click **Review mouse loft proposal** to review, confirm and generate without an API call. This is a solid design proposal.
-
+- [AI_CAD_SCRIPTING.md](AI_CAD_SCRIPTING.md): the restricted CAD script language and its worker.
+- [AI_REPAIR_LOOP.md](AI_REPAIR_LOOP.md): how Claude gets errors and model views when you send changes.
+- [LOFTED_BODY.md](LOFTED_BODY.md): curved solid bodies in Geometry IR v3.

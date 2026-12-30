@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Settings · Sketch-to-CAD</title>
+<link rel="icon" href="/assets/icon.svg"><link rel="stylesheet" href="/assets/style.css"></head>
+<body>
+<header id="top" class="top"></header>
+<main class="page narrow">
+  <div class="page-head"><h1>Settings</h1></div>
+  <section class="card"><h2>Claude</h2>
+    <div class="stats"><div><span>API key</span><strong id="key">Checking…</strong></div><div><span>Model</span><strong id="model"></strong></div></div>
+    <div class="row"><button id="check" type="button" class="btn">Check connection</button><span class="muted small">Free. Sends no drawing.</span></div>
+    <div id="result" role="status"></div>
+    <details><summary>Add or replace the key</summary>
+      <p class="small">The key is never typed into this page. In a terminal, in the Sketch-to-CAD folder, run the command below and paste the key at its hidden prompt. Then restart the app.</p>
+      <pre>.\.venv\Scripts\python.exe scripts\configure_claude.py</pre></details></section>
+  <section class="card"><h2>SolidWorks</h2>
+    <p>Build in SolidWorks turns a finished model into an editable SolidWorks part. It needs SolidWorks and <code>uv</code> on this computer, with SolidWorks already open. You find it on the Model step of a project.</p></section>
+  <section class="card"><h2>Your files and privacy</h2>
+    <p>Projects are saved on this computer, in the app’s <code>outputs\showcase</code> folder. Archiving hides a project; it deletes nothing.</p>
+    <p>A drawing leaves this computer only when you agree to send it to Claude (Anthropic). Measuring, building and checking CAD run here.</p></section>
+</main>
+<script type="module" src="/assets/settings.js"></script>
+</body>
+</html>

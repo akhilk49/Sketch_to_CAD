@@ -104,7 +104,7 @@ def test_only_the_web_app_accepts_the_exact_revision(store, project):
         assert len(client.get(f"/api/mcp/{sid}/1/mesh").json()["positions"]) % 9 == 0
         assert client.get(f"/api/mcp/{sid}/1/blank.step").status_code == 400
         assert client.get(f"/api/mcp/{'0' * 32}/1").status_code == 400
-        assert client.get("/mcp-results").status_code == 200 and 'href="/mcp-results"' in client.get("/").text
+        assert client.get("/mcp-results").status_code == 200 and "/mcp-results" in client.get("/assets/common.js").text
         listed = client.get("/api/mcp/results").json()
         assert listed[0]["sketch_id"] == sid and listed[0]["revisions"][0]["accepted"] is False
         assert client.get(f"/api/mcp/accepted/{sid}/1/blank.step").status_code == 400     # a draft is never a download

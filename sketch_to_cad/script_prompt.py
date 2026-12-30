@@ -233,11 +233,11 @@ def normalize_script_response(text, model, provider_prefix="claude-script", evid
     _make_ids_unique(raw["assumptions"] + raw["questions"], STANDARD_NOTES)
     raw["assumptions"].extend([
         {"item_id": "script_execution_scope", "field_pointer": "/code",
-         "text": "Experimental AI CAD script: execute only this reviewed revision using a restricted interpreter in a separate, resource-limited process. No arbitrary Python, file/network/shell functions are exposed. This is not an OS security sandbox."},
+         "text": "Building runs this version of Claude's CAD script in a restricted interpreter with memory and time limits. It cannot reach files, the network or other programs, but it is not a full security sandbox."},
         {"item_id": "script_validation_scope", "field_pointer": "/plan",
-         "text": "Generic checks verify one valid solid, reviewed overall bounds, STEP interchange and STL topology/volume. Internal feature dimensions, ergonomic quality and drawing fidelity require visual inspection. Accept the plan's proposed curvature, simplifications and omissions explicitly."},
+         "text": "The automatic checks cover one valid solid, the overall size and the exported files. They do not prove that inner features, curves or simplifications match the drawing, so compare those yourself."},
         {"item_id": "script_axes", "field_pointer": "/coordinate_system",
-         "text": "Use millimetres, X width, Y length, Z height above underside Z=0; labelled views follow drafting directions (FRONT seen from -Y, TOP from +Z, RIGHT SIDE from +X), a 3D sketch has its left visible side as FRONT (-Y) and its right one as +X, unlabelled flat views put an obvious forward end at +Y; overall X/Y bounding box centred on (center_x_mm, center_y_mm), (0, 0) unless the drawing's own datum is kept. Single solid body."}])
+         "text": "Millimetres, one solid body. X is width, Y is length, Z is height above the underside at Z=0. Labelled views follow drafting directions (FRONT seen from -Y, TOP from +Z, RIGHT SIDE from +X). In a 3D sketch the left visible side is FRONT (-Y) and the right one is +X. In unlabelled flat views an obvious forward end is at +Y. The overall size is centred on (center_x_mm, center_y_mm), which is (0, 0) unless the drawing has its own datum."}])
     # Invalid/unsupported code and missing values are retained for review blockers,
     # never executed here. Confirmation calls the strict v4 schema validator.
     return Interpretation.model_validate({"provider": f"{provider_prefix}:{model}", **raw})

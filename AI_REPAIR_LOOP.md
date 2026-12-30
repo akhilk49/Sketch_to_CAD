@@ -10,6 +10,9 @@ The original showcase asked Gemini for one script and then checked whether it bu
 
 This is an implemented feedback mechanism, **not measured proof that Gemini reliably reconstructs arbitrary drawings**. Offline tests prove request/evidence construction and workflow safeguards; live from-scratch evaluation is still required. The manually rebuilt revision 4 remains an engineering reference, not an autonomous AI success.
 
+> **Interface, 30 December 2026:** in the app this is now **Send changes to Claude** (Review step) and
+> **Something wrong?** (Model step), see SHOWCASE.md. Button names below are from the old prototype.
+
 ## Use it from the drawing
 
 1. Start a **fresh session** with **Use mouse drawing · AI scripting**. Do not start the evaluation by repairing the manually rebuilt mouse. Load selection itself makes no request.

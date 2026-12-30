@@ -1,28 +1,14 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Chat results · Sketch-to-CAD</title>
-<link rel="stylesheet" href="/assets/style.css">
-<style>
-  body { max-width: 1200px; margin: 0 auto; padding: 24px; }
-  .sketch { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 16px 18px; margin: 16px 0; }
-  .sketch h2 { font-size: 16px; margin: 0 0 4px; overflow-wrap: anywhere; }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 10px; }
-  td, th { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
-  th { color: var(--muted); font-weight: 400; }
-  .accepted { color: #8fe3a1; font-weight: 600; }
-  .failed { color: #ffb4a8; }
-  a { color: var(--violet); }
-</style>
-</head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chat results · Sketch-to-CAD</title>
+<link rel="icon" href="/assets/icon.svg"><link rel="stylesheet" href="/assets/style.css"></head>
 <body>
-<p><a href="/">← Back to the app</a></p>
-<h1>Chat results</h1>
-<p class="muted">CAD built by Claude in a chat with the sketch-to-cad tools (see MCP_SERVER.md). Drafts are not results:
-  open a passed revision to review it in 3D and accept it. Accepted results can be downloaded here.</p>
-<div id="list"><p class="muted">Loading…</p></div>
-<script src="/assets/mcp_results.js"></script>
+<header id="top" class="top"></header>
+<main class="page">
+  <div class="page-head"><h1>Chat results</h1></div>
+  <p class="muted" style="margin:-10px 0 22px;max-width:70ch">Models that Claude built in a chat on this computer. A draft counts as your result only after you review and accept it here.</p>
+  <div id="list"></div>
+</main>
+<script type="module" src="/assets/mcp_results.js"></script>
 </body>
 </html>

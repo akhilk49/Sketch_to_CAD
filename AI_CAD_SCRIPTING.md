@@ -1,5 +1,8 @@
 # Experimental AI CAD scripting
 
+> **30 December 2026: the interface was rebuilt.** Use SHOWCASE.md for the current steps; button names
+> below are from the old prototype, and the script can no longer be edited by hand in the app.
+
 > **7 December 2026: Gemini was removed from the prototype** (founder decision). This mode now runs
 > with Claude only (`claude_provider.py`); the shared prompt, schema and parser live in
 > `script_prompt.py` and the repair loop in `ai_repair.py`. Gemini sessions and results described

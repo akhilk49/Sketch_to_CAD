@@ -95,11 +95,11 @@ def test_describe_then_revise_then_write_cad_from_the_confirmed_revision(client,
     assert second["revision"] == 2 and second["author"] == "user"
 
     # The CAD request must name the latest revision the user saw; an older one is refused before any request.
-    old = client.post("/api/interpret", data={"mode": "claude_script", "allow_api": "true", "description_id": did,
+    old = client.post("/api/interpret", data={"allow_api": "true", "description_id": did,
                                               "description_revision": "1", "description_digest": first["digest"]})
     assert old.status_code == 400 and len(calls) == 1
     monkeypatch.setattr("anthropic.Anthropic", fake_factory(calls, response=message()))
-    cad = client.post("/api/interpret", data={"mode": "claude_script", "allow_api": "true", "description_id": did,
+    cad = client.post("/api/interpret", data={"allow_api": "true", "description_id": did,
                                               "description_revision": "2", "description_digest": second["digest"]})
     assert cad.status_code == 200, cad.text
     assert len(calls) == 2
@@ -129,7 +129,7 @@ def test_description_cannot_be_mixed_with_a_new_upload(client, monkeypatch):  # 
     calls = []
     did = post_describe(client, monkeypatch, calls).json()["description_id"]
     with SOURCE.open("rb") as f:
-        mixed = client.post("/api/interpret", data={"mode": "claude_script", "allow_api": "true", "description_id": did,
+        mixed = client.post("/api/interpret", data={"allow_api": "true", "description_id": did,
                                                     "description_revision": "1", "description_digest": "0" * 64},
                             files={"file": (SOURCE.name, f, "image/png")})
     assert mixed.status_code == 400 and len(calls) == 1
@@ -147,7 +147,7 @@ def test_claude_reply_keeps_unknown_view_boxes_out_and_hollow_wall_is_asked_at_c
         assert rejection_reason(error) == "it was inconsistent: At least one component must be the main body."
     calls = []
     first = post_describe(client, monkeypatch, calls, payload=reply).json()
-    cad = client.post("/api/interpret", data={"mode": "claude_script", "allow_api": "true", "description_id": first["description_id"],
+    cad = client.post("/api/interpret", data={"allow_api": "true", "description_id": first["description_id"],
                                               "description_revision": "1", "description_digest": first["digest"]})
     assert cad.status_code == 400 and "wall thickness" in cad.text and len(calls) == 1
     fixed = dict(first["description"], wall_mm=5)        # the correction itself must still save

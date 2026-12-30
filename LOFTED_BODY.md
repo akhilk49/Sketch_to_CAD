@@ -21,10 +21,7 @@ The finite end sections create small flat end caps. Changing widths/heights or s
 
 ## Review in the showcase
 
-1. Stop your showcase with Ctrl+C and restart: `.\.venv\Scripts\python.exe -m sketch_to_cad.showcase`. Refresh the browser.
-2. Click **Review mouse loft proposal**. It creates a fresh, unconfirmed design proposal without calling Gemini. The earlier blocked Gemini mouse interpretation remains unchanged.
-3. Review all eight section cards and assumptions. To change sections, expand **Advanced: edit Geometry IR**, edit `sections`, and click **Save corrections as new revision**. If you change the maximum width/height or end positions, update the corresponding overall dimensions too.
-4. Tick the review checkbox, click **Confirm interpretation**, then **Generate CAD**. Inspect the actual STL preview and download STEP/STL. Changes require a fresh confirmation.
+The **Review mouse loft proposal** button was removed with the prototype interface on 30 December 2026. Proposals already saved still open by link (`/project?session=<id>`, see SHOWCASE.md) and can be reviewed, confirmed and built. New version 3 bodies are built from the command line with `--input`.
 
 The engineering reference exports are already in `outputs/mouse_body_loft/`. Those are direct structured-IR authoring outputs, not evidence of founder approval of an interpretation session.
 

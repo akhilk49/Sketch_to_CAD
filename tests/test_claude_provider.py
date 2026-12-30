@@ -223,15 +223,13 @@ def test_showcase_reports_claude_configuration_and_requires_consent(tmp_path, mo
     assert FAKE_KEY not in json.dumps(config)
     headers = {"x-showcase-token": config["token"]}
     with SOURCE.open("rb") as f:
-        response = client.post("/api/interpret", headers=headers, data={"mode": "claude_script", "allow_api": "false"},
+        response = client.post("/api/interpret", headers=headers, data={"allow_api": "false"},
                                files={"file": ("mouse.png", f, "image/png")})
     assert response.status_code == 400 and "consent" in response.json()["detail"]
-    assert "claude_script" in (ROOT / "showcase-ui/index.html").read_text(encoding="utf-8")
 
 
 def test_ui_files_are_revalidated_so_new_modes_are_never_served_stale(tmp_path):
     client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
-    for path in ("/", "/assets/app.js", "/assets/style.css"):
+    for path in ("/", "/project", "/settings", "/assets/project.js", "/assets/common.js", "/assets/style.css"):
         assert client.get(path).headers.get("cache-control") == "no-cache"
     assert "cache-control" not in client.get("/api/config").headers
-    assert "claude_script" in client.get("/assets/app.js").text
